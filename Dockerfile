@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # CipherSight container: static Go binary with embedded UI, git for read-only plumbing, non-root, read-only rootfs.
 
-FROM node:22-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
