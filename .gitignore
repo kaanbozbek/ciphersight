@@ -21,3 +21,8 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# ContextPilot generated local context
+.ai-context/
+graphify-out/
+graphify-out.bak.*/
