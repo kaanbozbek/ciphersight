@@ -18,7 +18,7 @@ COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=0.1.0-dev
 RUN go build -ldflags "-s -w -X github.com/kaanbozbek/ciphersight/internal/app.Version=${VERSION}" -o /out/ciphersight ./cmd/ciphersight
 
-FROM alpine:3.24
+FROM alpine:3.25
 # git is used only in plumbing mode (ls-tree, cat-file, log, diff-tree); hooks, filters and fsmonitor are disabled by CipherSight.
 RUN apk add --no-cache git ca-certificates tzdata \
  && addgroup -S -g 65532 ciphersight && adduser -S -D -H -u 65532 -G ciphersight ciphersight \
