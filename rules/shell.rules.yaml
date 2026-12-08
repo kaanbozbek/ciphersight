@@ -1,0 +1,225 @@
+# Shell / CI / Dockerfile rules: openssl, ssh-keygen and keytool invocations, and TLS verification bypasses.
+# One finding per line per rule: patterns are ordered from most to least specific.
+rules:
+  - id: CL-SH-KEYGEN-001
+    title: Key generation via openssl CLI
+    description: openssl genrsa / req -newkey / genpkey / ecparam key generation with algorithm, size or curve.
+    category: asymmetric
+    languages: [shell, config, yaml]
+    matcher:
+      type: regex
+      patterns:
+        - '\bopenssl\s+genrsa\b[^\n]*?\s(?P<bits>\d{3,5})\b'
+        - '-newkey\s+(?P<alg>rsa|ec|dsa|ed25519|ed448|ml-dsa-\d+|mldsa\d+|slh-dsa-[\w-]+)(?::(?P<bits>\d{3,5}))?'
+        - '\brsa_keygen_bits:(?P<bits>\d{3,5})'
+        - '\bec_paramgen_curve:(?P<curve>[\w-]+)'
+        - '\bopenssl\s+ecparam\b[^\n]*?-name\s+(?P<curve>[\w-]+)'
+        - '\bopenssl\s+genpkey\b[^\n]*?-algorithm\s+(?P<alg>[\w-]+)'
+        - '\bopenssl\s+(?P<alg>dsaparam|gendsa|dhparam)\b[^\n]*?\s(?P<bits>\d{3,5})\b'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    defaults:
+      alg: RSA
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use >= 3072-bit RSA, P-256+/Ed25519, and evaluate ML-DSA/ML-KEM as OpenSSL 3.5+ providers allow.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: scripts/mkcert.sh
+          content: |
+            openssl req -x509 -newkey rsa:1024 -nodes -keyout key.pem -out cert.pem -days 30
+          expect_algorithm: RSA
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: scripts/ec.sh
+          content: |
+            openssl ecparam -name secp384r1 -genkey -noout -out ec.pem
+          expect_parameter: P-384
+        - file: scripts/pq.sh
+          content: |
+            openssl genpkey -algorithm ML-DSA-65 -out mldsa.pem
+          expect_algorithm: ML-DSA
+      negative:
+        - file: scripts/inspect.sh
+          content: |
+            # openssl genrsa 1024
+            openssl x509 -in cert.pem -noout -text
+
+  - id: CL-SH-CIPHER-001
+    title: Encryption via openssl enc
+    description: openssl enc cipher selection (including -des3, -rc4, -aes-*-ecb).
+    category: symmetric
+    languages: [shell]
+    matcher:
+      type: regex
+      patterns:
+        - '\bopenssl\s+enc\b[^\n]*?\s-(?P<alg>(?:aes|des|des3|des-ede3|rc4|rc2|bf|camellia|chacha20|sm4)(?:-[\w-]+)?)\b'
+        - '\bopenssl\s+(?P<alg>des3|rc4|bf-cbc|des-ede3-cbc)\b'
+    algorithm: "${alg}"
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use AES-256-GCM through an authenticated format (e.g. age, CMS/AuthEnvelopedData); openssl enc has no AEAD support.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: backup.sh
+          content: |
+            openssl enc -des3 -salt -in db.dump -out db.dump.enc -pass env:BACKUP_PW
+          expect_algorithm: 3DES
+          expect_severity: high
+      negative:
+        - file: backup.sh
+          content: |
+            openssl enc -d -base64 -in blob.txt
+
+  - id: CL-SH-HASH-001
+    title: Digest via openssl CLI
+    description: openssl dgst / md5 / sha1 and -md5/-sha1 signing digests for req/x509/ca/enc -md.
+    category: hash
+    languages: [shell]
+    matcher:
+      type: regex
+      patterns:
+        - '\bopenssl\s+(?:req|x509|ca|ts|cms|smime)\b[^\n]*?\s-(?P<alg>md5|sha1)\b'
+        - '\bopenssl\s+enc\b[^\n]*?\s-md\s+(?P<alg>md5|sha1|sha256)\b'
+        - '\bopenssl\s+dgst\b[^\n]*?\s-(?P<alg>md5|sha1|sha224|sha256|sha384|sha512|sha3-256|sha3-512|sm3)\b'
+        - '\bopenssl\s+(?P<alg>md5|sha1)\b'
+    algorithm: "${alg}"
+    operation: hash
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use SHA-256 or stronger, especially for certificate signatures.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: ca.sh
+          content: |
+            openssl req -new -sha1 -key key.pem -out req.csr
+          expect_algorithm: SHA-1
+      negative:
+        - file: ca.sh
+          content: |
+            openssl req -new -sha256 -key key.pem -out req.csr
+
+  - id: CL-SH-SSHKEYGEN-001
+    title: SSH key generation (ssh-keygen)
+    description: ssh-keygen -t type and -b size (FIDO -sk variants included).
+    category: asymmetric
+    languages: [shell, yaml]
+    matcher:
+      type: regex
+      patterns:
+        - '\bssh-keygen\b[^\n]*?-t\s+(?P<alg>rsa|dsa|ecdsa|ed25519)(?:-sk)?\b[^\n]*?-b\s+(?P<bits>\d{3,5})'
+        - '\bssh-keygen\b[^\n]*?-b\s+(?P<bits>\d{3,5})\b[^\n]*?-t\s+(?P<alg>rsa|dsa|ecdsa|ed25519)(?:-sk)?\b'
+        - '\bssh-keygen\b[^\n]*?-t\s+(?P<alg>rsa|dsa|ecdsa|ed25519)(?:-sk)?\b'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Generate Ed25519 (or RSA >= 3072) keys; never DSA.
+    references: [rfc-8332, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: provision.sh
+          content: |
+            ssh-keygen -t rsa -b 1024 -N "" -f deploy_key
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: provision2.sh
+          content: |
+            ssh-keygen -b 384 -t ecdsa -f host_key
+          expect_parameter: P-384
+      negative:
+        - file: provision.sh
+          content: |
+            ssh-keygen -lf deploy_key.pub
+
+  - id: CL-SH-KEYTOOL-001
+    title: Java keytool key generation
+    description: keytool -genkeypair -keyalg / -keysize / -groupname / -sigalg.
+    category: asymmetric
+    languages: [shell, yaml]
+    matcher:
+      type: regex
+      patterns:
+        - '\bkeytool\b[^\n]*?-keyalg\s+(?P<alg>\w+)[^\n]*?-(?:keysize\s+(?P<bits>\d{3,5})|groupname\s+(?P<curve>[\w-]+))'
+        - '\bkeytool\b[^\n]*?-keyalg\s+(?P<alg>\w+)'
+        - '\bkeytool\b[^\n]*?-sigalg\s+(?P<alg>\w+)'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use RSA >= 3072 or EC P-256+ with SHA-256+ signatures; plan ML-DSA once the JDK supports it in keytool.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: ci/keystore.sh
+          content: |
+            keytool -genkeypair -alias app -keyalg RSA -keysize 1024 -keystore app.p12
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: ci/ec.sh
+          content: |
+            keytool -genkeypair -alias app -keyalg EC -groupname secp384r1 -keystore app.p12
+          expect_parameter: P-384
+      negative:
+        - file: ci/list.sh
+          content: |
+            keytool -list -keystore app.p12
+
+  - id: CL-SH-VERIFY-001
+    title: TLS verification disabled (CLI / environment)
+    description: curl -k/--insecure, wget --no-check-certificate, git http.sslVerify false, GIT_SSL_NO_VERIFY, NODE_TLS_REJECT_UNAUTHORIZED=0, PYTHONHTTPSVERIFY=0, pip --trusted-host.
+    category: protocol
+    languages: [shell, yaml, config, properties]
+    matcher:
+      type: regex
+      patterns:
+        - '\bcurl\b[^\n]*?\s(?:--insecure\b|-[A-Za-z]*k[A-Za-z]*\b)'
+        - '\bwget\b[^\n]*?--no-check-certificate\b'
+        - '\bhttp\.sslVerify\s*[= ]\s*(?:false|0)\b'
+        - '\bGIT_SSL_NO_VERIFY\s*[=:]\s*[''"]?(?:1|true)\b'
+        - '\bNODE_TLS_REJECT_UNAUTHORIZED\s*[=:]\s*[''"]?0\b'
+        - '\bPYTHONHTTPSVERIFY\s*[=:]\s*[''"]?0\b'
+        - '\b(?:pip|pip3)\s+install\b[^\n]*?--trusted-host\b'
+        - '\bInvoke-WebRequest\b[^\n]*?-SkipCertificateCheck\b'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Remove the bypass and trust the internal CA (CURL_CA_BUNDLE, git http.sslCAInfo, NODE_EXTRA_CA_CERTS, REQUESTS_CA_BUNDLE).
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: Dockerfile
+          content: |
+            RUN curl -fsSLk https://artifacts.example.invalid/tool.tgz | tar xz
+            RUN curl -k https://artifacts.example.invalid/tool.tgz -o t.tgz
+        - file: .gitlab-ci.yml
+          content: |
+            variables:
+              NODE_TLS_REJECT_UNAUTHORIZED: "0"
+      negative:
+        - file: Dockerfile
+          content: |
+            RUN curl -fsSL --cacert /etc/ssl/internal-ca.pem https://artifacts.example.invalid/tool.tgz -o t.tgz
+            ENV NODE_TLS_REJECT_UNAUTHORIZED=1

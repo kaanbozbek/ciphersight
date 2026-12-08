@@ -1,0 +1,251 @@
+# Rust rules: RustCrypto crates, ring, rustls/native-tls, dalek, pqcrypto / ml-kem / ml-dsa.
+rules:
+  - id: CL-RS-HASH-001
+    title: Hash function (Rust)
+    description: RustCrypto digest types, md5 crate and ring digest algorithms.
+    category: hash
+    languages: [rust]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>Md5|Sha1|Sha256|Sha384|Sha512|Sha3_256|Sha3_512)::(?:new|digest|default)\s*\('
+        - '\b(?P<alg>md5)::compute\s*\('
+        - '\bdigest::(?P<alg>SHA1)_FOR_LEGACY_USE_ONLY\b'
+        - '\bdigest::(?P<alg>SHA256|SHA384|SHA512)\b'
+    algorithm: "${alg}"
+    operation: hash
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use SHA-256 or stronger for security purposes.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: src/auth.rs
+          content: |
+            fn hash_password(password: &str) -> String { format!("{:x}", md5::compute(password)) }
+          expect_algorithm: MD5
+          expect_severity: high
+        - file: src/d.rs
+          content: |
+            let d = ring::digest::digest(&digest::SHA256, data);
+          expect_algorithm: SHA-256
+      negative:
+        - file: src/x.rs
+          content: |
+            // Md5::new() removed
+            let x = compute_total(1);
+
+  - id: CL-RS-CIPHER-001
+    title: Symmetric cipher (Rust)
+    description: RustCrypto block-mode wrappers (Ecb/Cbc/Ctr over Aes/Des/TdesEde3), AEADs and ring aead algorithms.
+    category: symmetric
+    languages: [rust]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<mode>Ecb|Cbc|Ctr|Cfb|Ofb)(?:Encryptor|Decryptor|Enc|Dec)?<\s*(?:\w+::)*(?P<alg>Aes128|Aes192|Aes256|Des|TdesEde3|TdesEde2|Blowfish)\s*>'
+        - '\b(?P<alg>Aes128Gcm|Aes256Gcm|ChaCha20Poly1305|XChaCha20Poly1305|Aes128GcmSiv|Aes256GcmSiv)::new'
+        - '\baead::(?P<alg>AES_128_GCM|AES_256_GCM|CHACHA20_POLY1305)\b'
+        - '\b(?P<alg>Rc4|Des|TdesEde3)::new(?:_from_slice)?\s*\('
+    algorithm: "${alg}"
+    mode: "${mode}"
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use AES-GCM / ChaCha20-Poly1305 AEADs.
+    references: [nist-sp-800-131a-r2, nist-sp-800-38a]
+    version: 1
+    tests:
+      positive:
+        - file: src/c.rs
+          content: |
+            type Aes128EcbEnc = ecb::Encryptor<aes::Aes128>;
+            let c = EcbEncryptor<aes::Aes128>::new(&key.into());
+          expect_parameter: ECB
+          expect_severity: high
+        - file: src/g.rs
+          content: |
+            let cipher = Aes256Gcm::new(&key);
+          expect_severity: info
+      negative:
+        - file: src/g.rs
+          content: |
+            let key = generate_key();
+
+  - id: CL-RS-ASYM-001
+    title: Asymmetric keys (Rust)
+    description: rsa crate key generation, ring signature/agreement algorithms, p256/p384/k256 and dalek crates.
+    category: asymmetric
+    languages: [rust]
+    matcher:
+      type: regex
+      patterns:
+        - 'RsaPrivateKey::new\s*\(\s*&mut\s+\w+\s*,\s*(?P<bits>\w+)'
+        - '\bsignature::(?P<alg>ECDSA)_(?P<curve>P256|P384)_'
+        - '\bsignature::(?P<alg>ED25519)\b'
+        - '\bsignature::(?P<alg>RSA)_(?:PKCS1|PSS)_'
+        - '\bagreement::(?P<alg>X25519)\b'
+        - '\bagreement::(?P<alg>ECDH)_(?P<curve>P256|P384)\b'
+        - '\b(?P<alg>p256|p384|p521|k256)::(?:ecdsa|ecdh|SecretKey|PublicKey)\b'
+        - '\b(?P<alg>ed25519|x25519|ed448)_dalek::'
+    algorithm: "${alg}"
+    curve: "${curve}"
+    key_bits: "${bits}"
+    defaults:
+      alg: RSA
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Plan ML-DSA / ML-KEM migration by usage; use >= 3072-bit RSA for new keys.
+    references: [nist-ir-8547, nist-sp-800-186]
+    version: 1
+    tests:
+      positive:
+        - file: src/k.rs
+          content: |
+            let key = RsaPrivateKey::new(&mut rng, 1024).unwrap();
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: src/s.rs
+          content: |
+            let kp = EcdsaKeyPair::generate_pkcs8(&signature::ECDSA_P256_SHA256_ASN1_SIGNING, &rng);
+          expect_algorithm: ECDSA
+          expect_parameter: P-256
+        - file: src/x.rs
+          content: |
+            let secret = x25519_dalek::EphemeralSecret::random();
+          expect_algorithm: X25519
+      negative:
+        - file: src/n.rs
+          content: |
+            let sig = verify(&public, msg);
+
+  - id: CL-RS-PQC-001
+    title: Post-quantum crates (Rust)
+    description: ml-kem / ml-dsa / slh-dsa crates and pqcrypto bindings (including legacy Kyber/Dilithium names).
+    category: pqc
+    languages: [rust]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>MlKem512|MlKem768|MlKem1024|MlDsa44|MlDsa65|MlDsa87)\b'
+        - '\bpqcrypto_(?P<alg>kyber\d*|dilithium\d*|mlkem\d*|mldsa\d*|falcon\d*|sphincsplus\w*|hqc\w*)::'
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Prefer crates implementing final FIPS 203/204/205.
+    references: [nist-fips-203, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: src/q.rs
+          content: |
+            let (dk, ek) = MlKem768::generate(&mut rng);
+          expect_algorithm: ML-KEM
+          expect_parameter: ML-KEM-768
+      negative:
+        - file: src/q.rs
+          content: |
+            let kem = Kem::default();
+
+  - id: CL-RS-TLS-001
+    title: TLS version (Rust)
+    description: rustls protocol versions and native-tls minimum protocol.
+    category: protocol
+    languages: [rust]
+    matcher:
+      type: regex
+      patterns:
+        - '\bversion::(?P<version>TLS12|TLS13)\b'
+        - '\bProtocol::(?P<version>Sslv3|Tlsv10|Tlsv11|Tlsv12)\b'
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Require TLS 1.2+ (prefer TLS 1.3).
+    references: [rfc-8996]
+    version: 1
+    tests:
+      positive:
+        - file: src/t.rs
+          content: |
+            builder.min_protocol_version(Some(Protocol::Tlsv10));
+          expect_severity: high
+      negative:
+        - file: src/t.rs
+          content: |
+            let cfg = ClientConfig::builder();
+
+  - id: CL-RS-VERIFY-001
+    title: Certificate verification disabled (Rust)
+    description: reqwest/native-tls danger_accept_invalid_* and rustls dangerous() custom verifiers.
+    category: protocol
+    languages: [rust]
+    matcher:
+      type: regex
+      patterns:
+        - '\.danger_accept_invalid_(?:certs|hostnames)\s*\(\s*true\s*\)'
+        - '\.dangerous\(\)\s*\.set_certificate_verifier'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Remove the bypass; add private roots to the root store.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: src/c.rs
+          content: |
+            let c = reqwest::Client::builder().danger_accept_invalid_certs(true).build()?;
+      negative:
+        - file: src/c.rs
+          content: |
+            let c = reqwest::Client::builder().danger_accept_invalid_certs(false).build()?;
+
+  - id: CL-RS-PWD-001
+    title: Password hashing (Rust)
+    description: argon2, bcrypt and pbkdf2 crates (PBKDF2 iterations checked).
+    category: password
+    languages: [rust]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>Argon2)::(?:new|default)\s*\('
+        - '\b(?P<alg>bcrypt)::hash\s*\('
+        - 'pbkdf2_hmac\w*::<\s*(?P<hash>Sha\w+)\s*(?:,\s*\d+\s*)?>\s*\([^;]*?,\s*(?P<iter>\d[\d_]*)\s*[,)]'
+    algorithm: "${alg}-${hash}"
+    iterations: "${iter}"
+    defaults:
+      alg: PBKDF2
+    operation: password_hashing
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use Argon2id or PBKDF2 with OWASP iteration counts.
+    references: [owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: src/p.rs
+          content: |
+            pbkdf2_hmac::<Sha256>(pw, salt, 10_000, &mut out);
+          expect_algorithm: PBKDF2
+          expect_severity: medium
+        - file: src/a.rs
+          content: |
+            let h = Argon2::default().hash_password(pw, &salt)?;
+          expect_algorithm: Argon2
+      negative:
+        - file: src/p.rs
+          content: |
+            let n = count_users();

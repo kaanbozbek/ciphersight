@@ -1,0 +1,294 @@
+# Mobile platforms: Swift/CryptoKit, CommonCrypto and the Security framework (iOS/macOS), App Transport
+# Security, Android Keystore and Network Security Configuration.
+rules:
+  - id: CL-SWIFT-HASH-001
+    title: Hash function (Swift / CommonCrypto)
+    description: CryptoKit Insecure.MD5/SHA1 and SHA2 hashes; CommonCrypto CC_MD5/CC_SHA1/CC_SHA256.
+    category: hash
+    languages: [swift, c]
+    matcher:
+      type: regex
+      patterns:
+        - '\bInsecure\.(?P<alg>MD5|SHA1)\b'
+        - '\bCC_(?P<alg>MD5|SHA1|SHA224|SHA256|SHA384|SHA512)\s*\('
+        - '\b(?P<alg>SHA256|SHA384|SHA512)\.hash\s*\('
+    algorithm: "${alg}"
+    operation: hash
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use SHA256 or stronger; CryptoKit's Insecure namespace is only for legacy interoperability.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: Sources/Auth/Token.swift
+          content: |
+            let tokenHash = Insecure.MD5.hash(data: Data(token.utf8))
+          expect_algorithm: MD5
+          expect_severity: high
+        - file: Sources/Legacy/Hash.m
+          content: |
+            CC_SHA1(data.bytes, (CC_LONG)data.length, digest);
+          expect_algorithm: SHA-1
+      negative:
+        - file: Sources/Auth/Token.swift
+          content: |
+            // Insecure.MD5 was removed
+            let h = Hasher()
+
+  - id: CL-SWIFT-CIPHER-001
+    title: Symmetric cipher (CommonCrypto / CryptoKit)
+    description: CCCrypt algorithms and ECB option; CryptoKit AES.GCM and ChaChaPoly.
+    category: symmetric
+    languages: [swift, c]
+    matcher:
+      type: regex
+      patterns:
+        - '\bCCCrypt\s*\([^;]*?kCCAlgorithm(?P<alg>\w+)[^;]*?kCCOption(?P<mode>ECB)Mode'
+        - '\bkCCAlgorithm(?P<alg>DES|3DES|RC4|RC2|CAST|Blowfish|AES128|AES)\b'
+        - '\b(?P<alg>AES)\.(?P<mode>GCM)\.(?:seal|open|SealedBox)\b'
+        - '\b(?P<alg>ChaChaPoly)\.(?:seal|open|SealedBox)\b'
+    algorithm: "${alg}"
+    mode: "${mode}"
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use CryptoKit AES.GCM or ChaChaPoly; avoid CommonCrypto DES/3DES/RC4 and ECB mode.
+    references: [nist-sp-800-131a-r2, nist-sp-800-38a]
+    version: 1
+    tests:
+      positive:
+        - file: Sources/Crypto/Legacy.swift
+          content: |
+            let status = CCCrypt(CCOperation(kCCEncrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionECBMode), key, keyLen, nil, input, inLen, out, outLen, &moved)
+          expect_parameter: ECB
+          expect_severity: high
+        - file: Sources/Crypto/Box.swift
+          content: |
+            let box = try AES.GCM.seal(plaintext, using: key)
+          expect_severity: info
+      negative:
+        - file: Sources/Crypto/Box.swift
+          content: |
+            let key = SymmetricKey(size: .bits256)
+
+  - id: CL-SWIFT-ASYM-001
+    title: Public-key cryptography (CryptoKit / Security framework)
+    description: CryptoKit P256/P384/P521 Signing and KeyAgreement, Curve25519, ML-KEM/ML-DSA/X-Wing (iOS 26+), and SecKey key types.
+    category: asymmetric
+    languages: [swift, c]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>(?:P256|P384|P521|Curve25519)\.(?:Signing|KeyAgreement))\.'
+        - '\b(?P<alg>MLKEM768|MLKEM1024|MLDSA65|MLDSA87|XWingMLKEM768X25519)\.'
+        - '\bkSecAttrKeyType(?P<alg>RSA|ECSECPrimeRandom|EC)\b'
+        - '\bSecKeyAlgorithm\.(?P<alg>rsaEncryptionPKCS1|rsaSignatureMessagePKCS1v15SHA1|ecdsaSignatureMessageX962SHA1)\b'
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Classical keys are quantum-vulnerable; CryptoKit offers MLKEM768/MLDSA65 and X-Wing from iOS 26 / macOS 26 for migration.
+    references: [nist-ir-8547, nist-fips-203, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: Sources/Sign.swift
+          content: |
+            let key = P384.Signing.PrivateKey()
+          expect_algorithm: ECDSA
+          expect_parameter: P-384
+          expect_pqc: vulnerable
+        - file: Sources/KEM.swift
+          content: |
+            let sk = try MLKEM768.PrivateKey()
+          expect_algorithm: ML-KEM
+          expect_pqc: resistant_candidate
+        - file: Sources/Hybrid.swift
+          content: |
+            let sk = try XWingMLKEM768X25519.PrivateKey()
+          expect_pqc: resistant_candidate
+      negative:
+        - file: Sources/Sign.swift
+          content: |
+            let signer = Signer(name: "release")
+
+  - id: CL-SWIFT-TLS-001
+    title: TLS minimum version (Apple platforms)
+    description: URLSessionConfiguration tlsMinimumSupportedProtocolVersion and ATS NSExceptionMinimumTLSVersion.
+    category: protocol
+    languages: [swift, xml]
+    matcher:
+      type: regex
+      patterns:
+        - '\btlsMinimumSupportedProtocolVersion\s*=\s*\.(?P<version>TLSv1[0-3])\b'
+        - '<key>NSExceptionMinimumTLSVersion</key>\s*<string>(?P<version>TLSv1\.[0-3])</string>'
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Require TLS 1.2 or later (ATS default).
+    references: [rfc-8996]
+    version: 1
+    tests:
+      positive:
+        - file: Sources/Net.swift
+          content: |
+            config.tlsMinimumSupportedProtocolVersion = .TLSv10
+          expect_severity: high
+        - file: App/Info.plist
+          content: |
+            <dict>
+              <key>NSExceptionMinimumTLSVersion</key>
+              <string>TLSv1.1</string>
+            </dict>
+          expect_severity: high
+      negative:
+        - file: Sources/Net.swift
+          content: |
+            config.timeoutIntervalForRequest = 30
+
+  - id: CL-IOS-ATS-001
+    title: App Transport Security relaxed
+    description: NSAllowsArbitraryLoads (or per-domain NSExceptionAllowsInsecureHTTPLoads) permits cleartext HTTP.
+    category: protocol
+    languages: [xml]
+    matcher:
+      type: regex
+      patterns:
+        - '<key>(?:NSAllowsArbitraryLoads|NSAllowsArbitraryLoadsInWebContent|NSExceptionAllowsInsecureHTTPLoads)</key>\s*<true\s*/>'
+    algorithm: TLS
+    operation: protocol
+    severity: medium
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Remove the exception; serve all endpoints over HTTPS with TLS 1.2+.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: App/Info.plist
+          content: |
+            <key>NSAppTransportSecurity</key>
+            <dict>
+              <key>NSAllowsArbitraryLoads</key>
+              <true/>
+            </dict>
+      negative:
+        - file: App/Info.plist
+          content: |
+            <key>NSAllowsArbitraryLoads</key>
+            <false/>
+
+  - id: CL-SWIFT-VERIFY-001
+    title: Server trust accepted without evaluation (URLSession)
+    description: Completing an authentication challenge with URLCredential(trust:) of the presented server trust, a common blind-trust pattern. Low confidence — pinning or SecTrustEvaluateWithError may precede it.
+    category: protocol
+    languages: [swift]
+    matcher:
+      type: regex
+      require_any: ['serverTrust']
+      patterns:
+        - '\bcompletionHandler\s*\(\s*\.useCredential\s*,\s*URLCredential\s*\(\s*trust:\s*[\w.]*serverTrust!?\s*\)'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: low
+    remediation: Evaluate the trust with SecTrustEvaluateWithError (and pin if required) before using the credential; otherwise call performDefaultHandling.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: Sources/Net/Delegate.swift
+          content: |
+            func urlSession(_ s: URLSession, didReceive c: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+                completionHandler(.useCredential, URLCredential(trust: c.protectionSpace.serverTrust!))
+            }
+          expect_severity: medium
+      negative:
+        - file: Sources/Net/Delegate.swift
+          content: |
+            let serverTrust = challenge.protectionSpace.serverTrust
+            completionHandler(.performDefaultHandling, nil)
+
+  - id: CL-ANDROID-NSC-001
+    title: Android network security configuration weakens TLS
+    description: cleartextTrafficPermitted="true", usesCleartextTraffic="true", or trusting user-installed CAs.
+    category: protocol
+    languages: [xml]
+    matcher:
+      type: regex
+      patterns:
+        - '\bcleartextTrafficPermitted\s*=\s*"true"'
+        - '\bandroid:usesCleartextTraffic\s*=\s*"true"'
+        - '<certificates\s+src\s*=\s*"user"'
+    algorithm: TLS
+    operation: protocol
+    severity: medium
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Disallow cleartext traffic and trust only system (or pinned) CAs in release builds; keep user CAs to debug-overrides.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: app/src/main/res/xml/network_security_config.xml
+          content: |
+            <network-security-config>
+              <base-config cleartextTrafficPermitted="true">
+                <trust-anchors><certificates src="user"/></trust-anchors>
+              </base-config>
+            </network-security-config>
+      negative:
+        - file: app/src/main/res/xml/network_security_config.xml
+          content: |
+            <network-security-config>
+              <base-config cleartextTrafficPermitted="false">
+                <trust-anchors><certificates src="system"/></trust-anchors>
+              </base-config>
+            </network-security-config>
+
+  - id: CL-ANDROID-KEY-001
+    title: Android Keystore key generation
+    description: KeyProperties algorithms, key sizes and block modes passed to KeyGenerator/KeyPairGenerator/KeyGenParameterSpec.
+    category: asymmetric
+    languages: [java]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?:KeyPairGenerator|KeyGenerator)\.getInstance\s*\(\s*KeyProperties\.KEY_ALGORITHM_(?P<alg>RSA|EC|AES|HMAC_SHA1|HMAC_SHA256|HMAC_SHA384|HMAC_SHA512|3DES|XDH)\b'
+        - '\bsetBlockModes\s*\(\s*KeyProperties\.BLOCK_MODE_(?P<mode>ECB|CBC|CTR|GCM)\b'
+    algorithm: "${alg}"
+    mode: "${mode}"
+    defaults:
+      alg: AES
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use AES-GCM (BLOCK_MODE_GCM) and EC P-256 / RSA >= 3072 keys in the Android Keystore; plan PQC migration for server-verified signatures.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: app/src/main/java/com/demo/KeyStoreHelper.kt
+          content: |
+            val kpg = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
+          expect_algorithm: EC
+          expect_pqc: vulnerable
+        - file: app/src/main/java/com/demo/Sym.kt
+          content: |
+            .setBlockModes(KeyProperties.BLOCK_MODE_ECB)
+          expect_parameter: ECB
+          expect_severity: high
+      negative:
+        - file: app/src/main/java/com/demo/Sym.kt
+          content: |
+            .setUserAuthenticationRequired(true)

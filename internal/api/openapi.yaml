@@ -1,0 +1,339 @@
+openapi: 3.0.3
+info:
+  title: CipherSight API
+  version: "1.0.0"
+  description: |
+    Local-first API for cryptographic discovery and post-quantum readiness.
+    Binds to loopback by default. When an API token is configured every /api endpoint requires
+    `Authorization: Bearer <token>`. Mutating requests must be same-origin and `application/json`.
+    All list endpoints return `{items, total, limit, offset}`; errors return the `Error` schema.
+servers:
+  - url: http://127.0.0.1:8080
+security:
+  - {}
+  - bearerAuth: []
+paths:
+  /healthz:
+    get:
+      summary: Liveness
+      security: []
+      responses: {"200": {description: OK}}
+  /readyz:
+    get:
+      summary: Readiness (database + rule pack)
+      security: []
+      responses: {"200": {description: Ready}, "503": {description: Not ready}}
+  /api/v1/openapi.yaml:
+    get: {summary: This contract, responses: {"200": {description: OpenAPI YAML}}}
+  /api/v1/meta:
+    get:
+      summary: Version, limits and security settings (read-only)
+      responses: {"200": {description: Settings, content: {application/json: {schema: {$ref: "#/components/schemas/Settings"}}}}}
+  /api/v1/repositories:
+    get:
+      summary: List repositories
+      responses: {"200": {description: Repositories, content: {application/json: {schema: {$ref: "#/components/schemas/RepositoryPage"}}}}}
+    post:
+      summary: Register a local repository (path) or a read-only HTTPS remote (url)
+      description: |
+        Exactly one of `path` or `url`. A `path` must lie under an allowed workspace root. A `url` must be
+        `https://`, without credentials, query or fragment, on a host listed in `--remote-hosts`; the host must
+        resolve to public addresses unless `--remote-allow-private` is set. Remote repositories are cloned bare
+        (read-only) by the scan job; an initial current-snapshot scan is enqueued automatically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: {type: string, maxLength: 100}
+                path: {type: string, description: Absolute path, or relative to the first workspace root}
+                default_ref: {type: string}
+                url: {type: string, format: uri, description: "https URL of a Git repository on an allowed host"}
+      responses:
+        "201": {description: Created, content: {application/json: {schema: {$ref: "#/components/schemas/Repository"}}}}
+        "400": {description: "Invalid path/URL (codes invalid_path, invalid_url, host_not_allowed, remote_target_rejected)", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+        "403": {description: "remote_import_disabled", content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}}
+        "409": {$ref: "#/components/responses/Error"}
+  /api/v1/repositories/{id}:
+    get:
+      summary: Get repository
+      parameters: [{$ref: "#/components/parameters/id"}]
+      responses: {"200": {description: Repository, content: {application/json: {schema: {$ref: "#/components/schemas/Repository"}}}}, "404": {$ref: "#/components/responses/Error"}}
+  /api/v1/repositories/{id}/refs:
+    get:
+      summary: List selectable refs (branches, tags)
+      parameters: [{$ref: "#/components/parameters/id"}]
+      responses: {"200": {description: Refs}}
+  /api/v1/repositories/{id}/diff:
+    get:
+      summary: Compare two refs (new/removed findings and policy regressions; synchronous, bounded by a timeout)
+      parameters:
+        - {$ref: "#/components/parameters/id"}
+        - {name: base, in: query, required: true, schema: {type: string}}
+        - {name: head, in: query, schema: {type: string, default: HEAD}}
+        - {name: policy_id, in: query, schema: {type: string}}
+      responses: {"200": {description: Diff}, "400": {$ref: "#/components/responses/Error"}}
+  /api/v1/scans:
+    get:
+      summary: List scans
+      parameters: [{name: repo_id, in: query, schema: {type: string}}, {name: status, in: query, schema: {type: string}}, {$ref: "#/components/parameters/limit"}, {$ref: "#/components/parameters/offset"}]
+      responses: {"200": {description: Scans, content: {application/json: {schema: {$ref: "#/components/schemas/ScanPage"}}}}}
+    post:
+      summary: Enqueue an asynchronous scan (poll GET /scans/{id} for progress)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repo_id]
+              additionalProperties: false
+              properties:
+                repo_id: {type: string}
+                mode: {type: string, enum: [current, history], default: current}
+                ref: {type: string}
+                max_commits: {type: integer, minimum: 1, maximum: 10000, default: 100}
+                since: {type: string}
+                until: {type: string}
+                include_paths: {type: array, items: {type: string}}
+                exclude_paths: {type: array, items: {type: string}}
+                policy_id: {type: string, default: default}
+      responses:
+        "202": {description: Queued, content: {application/json: {schema: {$ref: "#/components/schemas/Scan"}}}}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "503": {$ref: "#/components/responses/Error"}
+  /api/v1/scans/{id}:
+    get:
+      summary: Scan status, progress, counts and coverage
+      parameters: [{$ref: "#/components/parameters/id"}]
+      responses: {"200": {description: Scan, content: {application/json: {schema: {$ref: "#/components/schemas/Scan"}}}}, "404": {$ref: "#/components/responses/Error"}}
+  /api/v1/scans/{id}/cancel:
+    post:
+      summary: Cancel a queued or running scan
+      parameters: [{$ref: "#/components/parameters/id"}]
+      responses: {"202": {description: Cancelling}, "409": {$ref: "#/components/responses/Error"}}
+  /api/v1/findings:
+    get:
+      summary: Search, filter, sort and page findings
+      parameters:
+        - {name: repo_id, in: query, schema: {type: string}}
+        - {name: scan_id, in: query, schema: {type: string}}
+        - {name: rule_id, in: query, schema: {type: string}}
+        - {name: algorithm, in: query, schema: {type: string}}
+        - {name: operation, in: query, schema: {type: string}}
+        - {name: severity, in: query, description: comma-separated, schema: {type: string}}
+        - {name: pqc_status, in: query, description: comma-separated, schema: {type: string}}
+        - {name: confidence, in: query, description: comma-separated, schema: {type: string}}
+        - {name: scope, in: query, description: comma-separated, schema: {type: string}}
+        - {name: path, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string, enum: [active, historical, suppressed, new, existing, reintroduced, all], default: active}}
+        - {name: q, in: query, schema: {type: string}}
+        - {name: sort, in: query, schema: {type: string, enum: [severity, path, algorithm, rule, first_seen, last_seen, pqc, confidence, line]}}
+        - {name: order, in: query, schema: {type: string, enum: [asc, desc]}}
+        - {$ref: "#/components/parameters/limit"}
+        - {$ref: "#/components/parameters/offset"}
+      responses: {"200": {description: Findings, content: {application/json: {schema: {$ref: "#/components/schemas/FindingPage"}}}}, "400": {$ref: "#/components/responses/Error"}}
+  /api/v1/stats/repos:
+    get:
+      summary: Rank registered repositories by risk
+      responses:
+        "200": {description: Repository statistics, content: {application/json: {schema: {type: object}}}}
+  /api/v1/findings/export:
+    get:
+      summary: Export filtered findings as CSV
+      responses:
+        "200": {description: Findings CSV, content: {text/csv: {schema: {type: string}}}}
+  /api/v1/findings/{id}:
+    get:
+      summary: Finding detail with history events
+      parameters: [{$ref: "#/components/parameters/id"}]
+      responses: {"200": {description: Finding}, "404": {$ref: "#/components/responses/Error"}}
+  /api/v1/findings/{id}/exceptions:
+    post:
+      summary: Create an audited policy exception (reason + expiry) for a finding
+      parameters: [{$ref: "#/components/parameters/id"}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, expires_at]
+              additionalProperties: false
+              properties:
+                reason: {type: string, minLength: 10, maxLength: 1000}
+                expires_at: {type: string, format: date}
+                policy_id: {type: string}
+                match: {type: string, enum: [fingerprint, rule_path]}
+      responses: {"201": {description: Created}, "422": {$ref: "#/components/responses/Error"}}
+  /api/v1/exceptions:
+    get:
+      summary: List exceptions (policy-file and API-created)
+      parameters: [{name: policy_id, in: query, schema: {type: string}}]
+      responses: {"200": {description: Exceptions}}
+  /api/v1/exceptions/{id}:
+    delete:
+      summary: Revoke an API-created exception (audited)
+      parameters: [{$ref: "#/components/parameters/id"}]
+      responses: {"200": {description: Revoked}, "404": {$ref: "#/components/responses/Error"}}
+  /api/v1/audit:
+    get:
+      summary: Audit log of security-relevant changes
+      parameters: [{$ref: "#/components/parameters/limit"}]
+      responses: {"200": {description: Audit entries}}
+  /api/v1/summary:
+    get:
+      summary: Dashboard KPIs, distributions, trend, recent scans, top repositories
+      parameters: [{name: repo_id, in: query, schema: {type: string}}]
+      responses: {"200": {description: Summary}}
+  /api/v1/inventory:
+    get:
+      summary: Aggregated cryptographic inventory (entries are not necessarily risks)
+      parameters: [{name: repo_id, in: query, schema: {type: string}}]
+      responses: {"200": {description: Inventory}}
+  /api/v1/history:
+    get:
+      summary: Git drift events (introduced/observed/removed/reintroduced) with history coverage
+      parameters: [{name: repo_id, in: query, schema: {type: string}}, {name: type, in: query, schema: {type: string}}, {$ref: "#/components/parameters/limit"}, {$ref: "#/components/parameters/offset"}]
+      responses: {"200": {description: Events}}
+  /api/v1/migration:
+    get:
+      summary: Migration backlog (classical and PQC tracks) merged with planner state
+      parameters: [{name: repo_id, in: query, schema: {type: string}}]
+      responses: {"200": {description: Backlog}}
+  /api/v1/migration/items:
+    post:
+      summary: Update planner state (status/owner/notes). Marking done never resolves findings; a rescan verifies.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_key, status]
+              additionalProperties: false
+              properties:
+                group_key: {type: string}
+                status: {type: string, enum: [planned, in_progress, done]}
+                owner: {type: string, maxLength: 120}
+                notes: {type: string, maxLength: 4000}
+      responses: {"200": {description: Updated}, "422": {$ref: "#/components/responses/Error"}}
+  /api/v1/policies:
+    get: {summary: List built-in and custom policies, responses: {"200": {description: Policies}}}
+  /api/v1/policies/{id}:
+    get:
+      summary: Policy detail with API exceptions
+      parameters: [{$ref: "#/components/parameters/id"}]
+      responses: {"200": {description: Policy}, "404": {$ref: "#/components/responses/Error"}}
+  /api/v1/rules:
+    get: {summary: List rules in the active rule pack, responses: {"200": {description: Rules}}}
+  /api/v1/rules/{id}:
+    get:
+      summary: Rule detail
+      parameters: [{$ref: "#/components/parameters/id"}]
+      responses: {"200": {description: Rule}, "404": {$ref: "#/components/responses/Error"}}
+  /api/v1/reports/{scanId}:
+    get:
+      summary: Download a report for a completed scan
+      parameters:
+        - {name: scanId, in: path, required: true, schema: {type: string}}
+        - {name: format, in: query, schema: {type: string, enum: [html, json, sarif, cbom], default: html}}
+      responses:
+        "200": {description: Report file (attachment)}
+        "400": {$ref: "#/components/responses/Error"}
+        "404": {$ref: "#/components/responses/Error"}
+        "409": {$ref: "#/components/responses/Error"}
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer}
+  parameters:
+    id: {name: id, in: path, required: true, schema: {type: string}}
+    limit: {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 50}}
+    offset: {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+  responses:
+    Error:
+      description: Error
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+            details: {type: object, additionalProperties: true}
+    Settings: {type: object, additionalProperties: true}
+    Repository:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+        provider: {type: string, enum: [local]}
+        origin: {type: string, description: Credential-free origin URL}
+        local_path: {type: string}
+        default_ref: {type: string}
+        is_git: {type: boolean}
+        created_at: {type: string, format: date-time}
+        last_scan_id: {type: string}
+        last_scan_at: {type: string, format: date-time}
+        last_scan_status: {type: string}
+    Scan:
+      type: object
+      properties:
+        id: {type: string}
+        repo_id: {type: string}
+        ref: {type: string}
+        commit_sha: {type: string}
+        mode: {type: string, enum: [current, history]}
+        status: {type: string, enum: [queued, running, completed, failed, cancelled]}
+        progress: {type: number, minimum: 0, maximum: 1}
+        phase: {type: string}
+        counts: {type: object, additionalProperties: true}
+        coverage: {type: object, nullable: true, additionalProperties: true}
+        policy_result: {type: string, enum: [pass, fail, none]}
+        error: {type: string}
+        rulepack_version: {type: string}
+        duration_ms: {type: integer}
+    Finding:
+      type: object
+      properties:
+        id: {type: string}
+        fingerprint: {type: string}
+        rule_id: {type: string}
+        algorithm: {type: string}
+        primitive: {type: string}
+        operation: {type: string}
+        key_bits: {type: integer}
+        key_bits_known: {type: boolean}
+        parameter: {type: string}
+        location: {type: object, properties: {path: {type: string}, line: {type: integer}, commit: {type: string}}}
+        evidence_redacted: {type: string}
+        confidence: {type: string, enum: [high, medium, low]}
+        severity: {type: string, enum: [critical, high, medium, low, info, unknown]}
+        pqc_status: {type: string, enum: [vulnerable, resistant_candidate, not_applicable, unknown]}
+        scope: {type: string}
+        usage: {type: string}
+        lifecycle_status: {type: string, enum: [new, existing, resolved, reintroduced, suppressed]}
+        first_seen: {type: string, format: date-time}
+        first_seen_kind: {type: string, enum: [introduced, observed]}
+        last_seen: {type: string, format: date-time}
+        recommendation: {type: object, additionalProperties: true}
+        references: {type: array, items: {type: object, additionalProperties: true}}
+        policy_violations: {type: array, items: {type: object, additionalProperties: true}}
+    RepositoryPage:
+      type: object
+      properties: {items: {type: array, items: {$ref: "#/components/schemas/Repository"}}, total: {type: integer}, limit: {type: integer}, offset: {type: integer}}
+    ScanPage:
+      type: object
+      properties: {items: {type: array, items: {$ref: "#/components/schemas/Scan"}}, total: {type: integer}, limit: {type: integer}, offset: {type: integer}}
+    FindingPage:
+      type: object
+      properties: {items: {type: array, items: {$ref: "#/components/schemas/Finding"}}, total: {type: integer}, limit: {type: integer}, offset: {type: integer}}

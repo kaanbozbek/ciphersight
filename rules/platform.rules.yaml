@@ -1,0 +1,541 @@
+# Platform rules: X.509/PEM, keystores, Kubernetes, cert-manager, OpenShift, Ansible (builtin structural analyzers).
+# Fixture certificates below are SYNTHETIC, self-signed, generated for tests (CN=*.fixture.invalid); their keys were discarded.
+rules:
+  - id: CL-CERT-001
+    title: X.509 certificate
+    description: Certificate inventory with public-key algorithm, key size/curve, signature algorithm, issuer and expiry.
+    category: certificate
+    languages: [any]
+    matcher: {type: builtin, analyzer: x509}
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: certificate
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Track expiry and plan PQC-capable PKI (ML-DSA) as CA/vendor support matures.
+    references: [nist-ir-8547, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: certs/server.crt
+          content: |
+            -----BEGIN CERTIFICATE-----
+            MIIBfDCCASGgAwIBAgIBATAKBggqhkjOPQQDAjBHMSUwIwYDVQQKExxDcnlwdG9M
+            ZW5zIFN5bnRoZXRpYyBGaXh0dXJlMR4wHAYDVQQDExV2YWxpZC5maXh0dXJlLmlu
+            dmFsaWQwHhcNMjYwMTAxMDAwMDAwWhcNMzYwMTAxMDAwMDAwWjBHMSUwIwYDVQQK
+            ExxDcnlwdG9MZW5zIFN5bnRoZXRpYyBGaXh0dXJlMR4wHAYDVQQDExV2YWxpZC5m
+            aXh0dXJlLmludmFsaWQwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQ5rye3uYQS
+            3Drfow+mL1CpCS+RIqPgZ8RC+gWOByNFkKdhT7EMwpTZjXptbfAfqMX7mv7GUbyG
+            QSTv7h0SRV0nMAoGCCqGSM49BAMCA0kAMEYCIQDJJgmS0xHPU6rPebUyj2GddkBb
+            PNY8FIpSE2gId4zdxQIhAKh35nVv8xp0G4i6hx8/xIZI6XoAja6efWE98pmUvxqB
+            -----END CERTIFICATE-----
+          expect_algorithm: EC
+          expect_parameter: P-256
+          expect_pqc: vulnerable
+      negative:
+        - file: certs/readme.md
+          content: |
+            Place the server certificate here.
+
+  - id: CL-CERT-002
+    title: Certificate signed with MD5/SHA-1
+    description: Certificate signature uses a digest disallowed for signature generation.
+    category: certificate
+    languages: [any]
+    matcher: {type: builtin, analyzer: x509}
+    algorithm: "${alg}"
+    operation: signature
+    severity: high
+    pqc_status: vulnerable
+    confidence: high
+    remediation: Re-issue the certificate with SHA-256 or stronger.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: certs/legacy.pem
+          content: |
+            -----BEGIN CERTIFICATE-----
+            MIIBdzCCAR6gAwIBAgIBATAJBgcqhkjOPQQBMEYxJTAjBgNVBAoTHENyeXB0b0xl
+            bnMgU3ludGhldGljIEZpeHR1cmUxHTAbBgNVBAMTFHNoYTEuZml4dHVyZS5pbnZh
+            bGlkMB4XDTI2MDEwMTAwMDAwMFoXDTM2MDEwMTAwMDAwMFowRjElMCMGA1UEChMc
+            Q3J5cHRvTGVucyBTeW50aGV0aWMgRml4dHVyZTEdMBsGA1UEAxMUc2hhMS5maXh0
+            dXJlLmludmFsaWQwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAS56Wt0Xk2y+azu
+            M9I5ZWH4crODFlErDxOWekSpDxkiqIVj7IeH++Ey6VjcY9yLa2bPzg/AG3+7Radm
+            h0gQe0scMAkGByqGSM49BAEDSAAwRQIhANC5iBv62w9l9dtBf2vVPMhDx5sT5dDs
+            oe6RZv6FM9lIAiA15rsotpmpJGybAz7sLcGFB5/EYGP90xjoQpmO/BVpNw==
+            -----END CERTIFICATE-----
+          expect_severity: high
+      negative:
+        - file: certs/server.crt
+          content: |
+            -----BEGIN CERTIFICATE-----
+            MIIBfDCCASGgAwIBAgIBATAKBggqhkjOPQQDAjBHMSUwIwYDVQQKExxDcnlwdG9M
+            ZW5zIFN5bnRoZXRpYyBGaXh0dXJlMR4wHAYDVQQDExV2YWxpZC5maXh0dXJlLmlu
+            dmFsaWQwHhcNMjYwMTAxMDAwMDAwWhcNMzYwMTAxMDAwMDAwWjBHMSUwIwYDVQQK
+            ExxDcnlwdG9MZW5zIFN5bnRoZXRpYyBGaXh0dXJlMR4wHAYDVQQDExV2YWxpZC5m
+            aXh0dXJlLmludmFsaWQwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQ5rye3uYQS
+            3Drfow+mL1CpCS+RIqPgZ8RC+gWOByNFkKdhT7EMwpTZjXptbfAfqMX7mv7GUbyG
+            QSTv7h0SRV0nMAoGCCqGSM49BAMCA0kAMEYCIQDJJgmS0xHPU6rPebUyj2GddkBb
+            PNY8FIpSE2gId4zdxQIhAKh35nVv8xp0G4i6hx8/xIZI6XoAja6efWE98pmUvxqB
+            -----END CERTIFICATE-----
+
+  - id: CL-CERT-003
+    title: Certificate expired or expiring
+    description: Certificate notAfter is in the past or within 30 days.
+    category: certificate
+    languages: [any]
+    matcher: {type: builtin, analyzer: x509}
+    algorithm: "${alg}"
+    operation: certificate
+    severity: medium
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Renew the certificate; automate renewal (e.g. cert-manager/ACME).
+    references: [nist-sp-800-57-p1-r5]
+    version: 1
+    tests:
+      positive:
+        - file: certs/old.pem
+          content: |
+            -----BEGIN CERTIFICATE-----
+            MIIBfzCCASWgAwIBAgIBATAKBggqhkjOPQQDAjBJMSUwIwYDVQQKExxDcnlwdG9M
+            ZW5zIFN5bnRoZXRpYyBGaXh0dXJlMSAwHgYDVQQDExdleHBpcmVkLmZpeHR1cmUu
+            aW52YWxpZDAeFw0xOTAxMDEwMDAwMDBaFw0yMDAxMDEwMDAwMDBaMEkxJTAjBgNV
+            BAoTHENyeXB0b0xlbnMgU3ludGhldGljIEZpeHR1cmUxIDAeBgNVBAMTF2V4cGly
+            ZWQuZml4dHVyZS5pbnZhbGlkMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjlLV
+            OTJOkgY4r1ciJ86pe16osKxqxrdf6CtSudZeIpw1aw5JP66uqoUyxGjRGNI6A2tm
+            3rhM/aDYbTD84IKU+jAKBggqhkjOPQQDAgNIADBFAiEA4U+VT1nb+zaL5y/snH9u
+            y54G8RGh9nYieYB1FXevd70CIGXTaenQzN21FiR30yhEkkonHfRHeVOuXEYY/1oi
+            Sgh4
+            -----END CERTIFICATE-----
+          expect_severity: medium
+      negative:
+        - file: certs/server.crt
+          content: |
+            -----BEGIN CERTIFICATE-----
+            MIIBfDCCASGgAwIBAgIBATAKBggqhkjOPQQDAjBHMSUwIwYDVQQKExxDcnlwdG9M
+            ZW5zIFN5bnRoZXRpYyBGaXh0dXJlMR4wHAYDVQQDExV2YWxpZC5maXh0dXJlLmlu
+            dmFsaWQwHhcNMjYwMTAxMDAwMDAwWhcNMzYwMTAxMDAwMDAwWjBHMSUwIwYDVQQK
+            ExxDcnlwdG9MZW5zIFN5bnRoZXRpYyBGaXh0dXJlMR4wHAYDVQQDExV2YWxpZC5m
+            aXh0dXJlLmludmFsaWQwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQ5rye3uYQS
+            3Drfow+mL1CpCS+RIqPgZ8RC+gWOByNFkKdhT7EMwpTZjXptbfAfqMX7mv7GUbyG
+            QSTv7h0SRV0nMAoGCCqGSM49BAMCA0kAMEYCIQDJJgmS0xHPU6rPebUyj2GddkBb
+            PNY8FIpSE2gId4zdxQIhAKh35nVv8xp0G4i6hx8/xIZI6XoAja6efWE98pmUvxqB
+            -----END CERTIFICATE-----
+
+  - id: CL-KEY-001
+    title: Private key material committed
+    description: A PEM private key is present in the repository. Key bytes are never stored; only algorithm/size metadata is recorded. Encrypted keys are not opened.
+    category: key-material
+    languages: [any]
+    matcher: {type: builtin, analyzer: x509}
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: key_material
+    severity: high
+    pqc_status: auto
+    confidence: high
+    remediation: Remove the key, rotate it, and load keys from a secret manager/KMS at runtime.
+    references: [owasp-secrets, nist-sp-800-57-p1-r5]
+    version: 1
+    tests:
+      positive:
+        - file: deploy/tls.key
+          content: |
+            -----BEGIN RSA PRIVATE KEY-----
+            U1lOVEhFVElDLUZJWFRVUkUtTk9ULUEtS0VZ
+            -----END RSA PRIVATE KEY-----
+          expect_algorithm: RSA
+          expect_severity: high
+      negative:
+        - file: deploy/tls.md
+          content: |
+            The private key is injected from Vault at runtime.
+
+  - id: CL-KEY-002
+    title: Public key / CSR
+    description: Public key or certificate signing request inventory.
+    category: key-material
+    languages: [any]
+    matcher: {type: builtin, analyzer: x509}
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Inventory only; plan PQC migration according to usage.
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: keys/pub.pem
+          content: |
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEEeCnLzhnHpdbVfECTHf+Ei/jKW7i
+            emT/R5kS4efsBodAxal2c04oulvubRYWkNFczrkwSBlUQsG+YJs2MjuK8g==
+            -----END PUBLIC KEY-----
+          expect_algorithm: EC
+          expect_pqc: vulnerable
+      negative:
+        - file: keys/README.md
+          content: |
+            no keys here
+
+  - id: CL-KEY-003
+    title: Keystore file (PKCS#12/JKS)
+    description: Password-protected keystore present; contents are not opened and are listed in coverage.
+    category: key-material
+    languages: [any]
+    matcher: {type: builtin, analyzer: x509}
+    algorithm: unknown
+    operation: key_material
+    severity: unknown
+    pqc_status: unknown
+    confidence: high
+    remediation: Keep keystores out of source control; inventory their contents with the owning team.
+    references: [owasp-secrets]
+    version: 1
+    tests:
+      positive:
+        - file: config/server.p12
+          content: "PKCS12-SYNTHETIC-PLACEHOLDER"
+          expect_severity: unknown
+      negative:
+        - file: config/server.properties
+          content: |
+            server.port=8443
+
+  - id: CL-K8S-INGRESS-001
+    title: Kubernetes Ingress TLS termination
+    description: Ingress TLS sections (secret references only) or absence of TLS.
+    category: platform
+    languages: [yaml]
+    matcher: {type: builtin, analyzer: yaml}
+    algorithm: TLS
+    operation: protocol
+    severity: info
+    pqc_status: unknown
+    confidence: high
+    remediation: Ensure TLS terminates at the ingress or upstream; configure protocols/ciphers on the controller.
+    references: [k8s-ingress-tls]
+    version: 1
+    tests:
+      positive:
+        - file: k8s/ingress.yaml
+          content: |
+            apiVersion: networking.k8s.io/v1
+            kind: Ingress
+            metadata:
+              name: web
+            spec:
+              tls:
+                - hosts: [app.example.invalid]
+                  secretName: web-tls
+          expect_severity: info
+      negative:
+        - file: k8s/svc.yaml
+          content: |
+            apiVersion: v1
+            kind: Service
+            metadata:
+              name: web
+
+  - id: CL-K8S-INGRESS-002
+    title: Ingress ssl-protocols annotation
+    description: ingress-nginx ssl-protocols annotation; lowest allowed version drives severity.
+    category: platform
+    languages: [yaml]
+    matcher: {type: builtin, analyzer: yaml}
+    algorithm: TLS
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Allow only TLSv1.2 TLSv1.3.
+    references: [rfc-8996, k8s-ingress-tls]
+    version: 1
+    tests:
+      positive:
+        - file: k8s/ingress.yaml
+          content: |
+            apiVersion: networking.k8s.io/v1
+            kind: Ingress
+            metadata:
+              name: web
+              annotations:
+                nginx.ingress.kubernetes.io/ssl-protocols: "TLSv1 TLSv1.2"
+            spec: {}
+          expect_severity: high
+      negative:
+        - file: k8s/ingress.yaml
+          content: |
+            apiVersion: networking.k8s.io/v1
+            kind: Ingress
+            metadata:
+              name: web
+            spec: {}
+
+  - id: CL-K8S-INGRESS-003
+    title: Ingress ssl-ciphers annotation
+    description: ingress-nginx ssl-ciphers annotation checked for weak suites.
+    category: platform
+    languages: [yaml]
+    matcher: {type: builtin, analyzer: yaml}
+    algorithm: TLS
+    operation: protocol
+    severity: auto
+    pqc_status: unknown
+    confidence: high
+    remediation: Use AEAD-only cipher suites.
+    references: [rfc-7465, k8s-ingress-tls]
+    version: 1
+    tests:
+      positive:
+        - file: k8s/ingress.yaml
+          content: |
+            apiVersion: networking.k8s.io/v1
+            kind: Ingress
+            metadata:
+              name: web
+              annotations:
+                nginx.ingress.kubernetes.io/ssl-ciphers: "ECDHE-RSA-AES128-GCM-SHA256:RC4-SHA"
+            spec: {}
+          expect_severity: high
+      negative:
+        - file: k8s/ingress.yaml
+          content: |
+            apiVersion: networking.k8s.io/v1
+            kind: Ingress
+            metadata:
+              name: web
+              annotations:
+                nginx.ingress.kubernetes.io/ssl-redirect: "true"
+            spec: {}
+
+  - id: CL-K8S-SECRET-001
+    title: Kubernetes TLS Secret reference
+    description: Secret of type kubernetes.io/tls (name only; values are never read into findings).
+    category: platform
+    languages: [yaml]
+    matcher: {type: builtin, analyzer: yaml}
+    algorithm: TLS
+    operation: certificate
+    severity: info
+    pqc_status: unknown
+    confidence: high
+    remediation: Prefer external secret stores / cert-manager over committed Secret manifests.
+    references: [k8s-ingress-tls, owasp-secrets]
+    version: 1
+    tests:
+      positive:
+        - file: k8s/secret.yaml
+          content: |
+            apiVersion: v1
+            kind: Secret
+            type: kubernetes.io/tls
+            metadata:
+              name: web-tls
+            data:
+              tls.crt: ""
+              tls.key: ""
+      negative:
+        - file: k8s/cm.yaml
+          content: |
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: cfg
+
+  - id: CL-K8S-SECRET-002
+    title: Private key embedded in manifest
+    description: A Secret/Route manifest contains PEM private key material (base64 or inline). Values are redacted; only metadata is recorded.
+    category: key-material
+    languages: [yaml]
+    matcher: {type: builtin, analyzer: yaml}
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    operation: key_material
+    severity: high
+    pqc_status: auto
+    confidence: high
+    remediation: Remove the key from the manifest, rotate it, and use sealed/external secrets.
+    references: [owasp-secrets]
+    version: 1
+    tests:
+      positive:
+        - file: k8s/secret.yaml
+          content: |
+            apiVersion: v1
+            kind: Secret
+            type: kubernetes.io/tls
+            metadata:
+              name: web-tls
+            stringData:
+              tls.key: |
+                -----BEGIN RSA PRIVATE KEY-----
+                U1lOVEhFVElDLUZJWFRVUkU=
+                -----END RSA PRIVATE KEY-----
+          expect_severity: high
+      negative:
+        - file: k8s/secret.yaml
+          content: |
+            apiVersion: v1
+            kind: Secret
+            type: kubernetes.io/tls
+            metadata:
+              name: web-tls
+            data:
+              tls.key: ""
+
+  - id: CL-K8S-CERTMGR-001
+    title: cert-manager Certificate key algorithm
+    description: spec.privateKey algorithm/size, applying cert-manager defaults (RSA 2048) when unset.
+    category: platform
+    languages: [yaml]
+    matcher: {type: builtin, analyzer: yaml}
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Set privateKey.algorithm/size explicitly (e.g. ECDSA 384 or RSA 3072) and rotationPolicy Always.
+    references: [cert-manager-certificate, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: k8s/cert.yaml
+          content: |
+            apiVersion: cert-manager.io/v1
+            kind: Certificate
+            metadata:
+              name: web
+            spec:
+              secretName: web-tls
+              issuerRef: {name: le, kind: ClusterIssuer}
+          expect_algorithm: RSA
+          expect_key_bits: 2048
+          expect_pqc: vulnerable
+      negative:
+        - file: k8s/issuer.yaml
+          content: |
+            apiVersion: cert-manager.io/v1
+            kind: ClusterIssuer
+            metadata:
+              name: le
+
+  - id: CL-OCP-ROUTE-001
+    title: OpenShift Route TLS
+    description: Route TLS termination type, or absence of TLS.
+    category: platform
+    languages: [yaml]
+    matcher: {type: builtin, analyzer: yaml}
+    algorithm: TLS
+    operation: protocol
+    severity: info
+    pqc_status: unknown
+    confidence: high
+    remediation: Use edge/reencrypt termination with Redirect for insecure traffic.
+    references: [openshift-routes]
+    version: 1
+    tests:
+      positive:
+        - file: ocp/route.yaml
+          content: |
+            apiVersion: route.openshift.io/v1
+            kind: Route
+            metadata:
+              name: web
+            spec:
+              tls:
+                termination: edge
+          expect_parameter: termination=edge
+      negative:
+        - file: ocp/svc.yaml
+          content: |
+            apiVersion: v1
+            kind: Service
+            metadata:
+              name: web
+
+  - id: CL-OCP-ROUTE-002
+    title: OpenShift Route allows insecure HTTP
+    description: insecureEdgeTerminationPolicy Allow serves plaintext HTTP alongside TLS.
+    category: platform
+    languages: [yaml]
+    matcher: {type: builtin, analyzer: yaml}
+    algorithm: TLS
+    operation: protocol
+    severity: medium
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Set insecureEdgeTerminationPolicy to Redirect or None.
+    references: [openshift-routes]
+    version: 1
+    tests:
+      positive:
+        - file: ocp/route.yaml
+          content: |
+            apiVersion: route.openshift.io/v1
+            kind: Route
+            metadata:
+              name: web
+            spec:
+              tls:
+                termination: edge
+                insecureEdgeTerminationPolicy: Allow
+          expect_severity: medium
+      negative:
+        - file: ocp/route.yaml
+          content: |
+            apiVersion: route.openshift.io/v1
+            kind: Route
+            metadata:
+              name: web
+            spec:
+              tls:
+                termination: edge
+                insecureEdgeTerminationPolicy: Redirect
+
+  - id: CL-ANSIBLE-KEY-001
+    title: Ansible openssl_privatekey
+    description: community.crypto.openssl_privatekey type/size (module defaults applied when omitted).
+    category: platform
+    languages: [yaml]
+    matcher: {type: builtin, analyzer: yaml}
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use RSA >= 3072 or ECC P-384; plan PQC migration by usage.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: ansible/site.yml
+          content: |
+            - hosts: web
+              tasks:
+                - name: Generate key
+                  community.crypto.openssl_privatekey:
+                    path: /etc/ssl/private/web.key
+                    size: 1024
+          expect_algorithm: RSA
+          expect_severity: high
+      negative:
+        - file: ansible/site.yml
+          content: |
+            - hosts: web
+              tasks:
+                - name: ping
+                  ansible.builtin.ping:

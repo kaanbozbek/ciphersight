@@ -1,0 +1,27 @@
+name: Bug report
+description: Something does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste real source code, keys, tokens or internal hostnames.** Reduce the problem to a synthetic snippet.
+        Security vulnerabilities in CipherSight itself: follow SECURITY.md instead of opening a public issue.
+  - type: input
+    id: version
+    attributes: {label: CipherSight version, description: "output of `ciphersight version`"}
+    validations: {required: true}
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Surface
+      options: [CLI, Web UI, API, Docker, Reports/exports, Other]
+    validations: {required: true}
+  - type: textarea
+    id: repro
+    attributes: {label: Steps to reproduce, description: Commands and a minimal synthetic input}
+    validations: {required: true}
+  - type: textarea
+    id: expected
+    attributes: {label: Expected vs actual}
+    validations: {required: true}

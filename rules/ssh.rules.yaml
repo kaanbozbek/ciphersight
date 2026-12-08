@@ -1,0 +1,276 @@
+# OpenSSH configuration (sshd_config / ssh_config) and SSH public keys.
+# Keys below are SYNTHETIC, generated for tests only; the private halves were discarded.
+rules:
+  - id: CL-SSH-KEX-001
+    title: SSH key exchange algorithm
+    description: KexAlgorithms entries, including hybrid PQC (mlkem768x25519-sha256, sntrup761x25519-sha512) and legacy DH groups.
+    category: protocol
+    languages: [sshconfig]
+    matcher: {type: builtin, analyzer: sshconfig}
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: key_exchange
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Prefer mlkem768x25519-sha256 / sntrup761x25519-sha512 with curve25519-sha256 fallback; remove SHA-1 and 1024-bit DH groups.
+    references: [rfc-9142, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: etc/ssh/sshd_config
+          content: |
+            KexAlgorithms +diffie-hellman-group1-sha1
+          expect_algorithm: DH
+          expect_severity: high
+        - file: etc/ssh/sshd_config
+          content: |
+            KexAlgorithms mlkem768x25519-sha256,curve25519-sha256
+          expect_pqc: resistant_candidate
+      negative:
+        - file: etc/ssh/sshd_config
+          content: |
+            # KexAlgorithms diffie-hellman-group1-sha1
+            KexAlgorithms -diffie-hellman-group1-sha1
+            PasswordAuthentication no
+
+  - id: CL-SSH-HOSTKEY-001
+    title: SSH host key / public key algorithm
+    description: HostKeyAlgorithms, PubkeyAcceptedAlgorithms and CASignatureAlgorithms entries.
+    category: protocol
+    languages: [sshconfig]
+    matcher: {type: builtin, analyzer: sshconfig}
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: signature
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Prefer ssh-ed25519 / rsa-sha2-512; remove ssh-dss and ssh-rsa (SHA-1). Track PQC signature support in OpenSSH.
+    references: [rfc-8332, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: etc/ssh/sshd_config
+          content: |
+            HostKeyAlgorithms +ssh-dss
+          expect_algorithm: DSA
+          expect_severity: high
+      negative:
+        - file: etc/ssh/sshd_config
+          content: |
+            HostKey /etc/ssh/ssh_host_ed25519_key
+
+  - id: CL-SSH-CIPHER-001
+    title: SSH cipher
+    description: Ciphers entries (3des-cbc, arcfour, CBC modes, AES-GCM, ChaCha20-Poly1305).
+    category: symmetric
+    languages: [sshconfig]
+    matcher: {type: builtin, analyzer: sshconfig}
+    algorithm: "${alg}"
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use chacha20-poly1305@openssh.com, aes256-gcm@openssh.com or aes*-ctr with ETM MACs.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: etc/ssh/ssh_config
+          content: |
+            Ciphers 3des-cbc,aes256-gcm@openssh.com
+          expect_algorithm: 3DES
+          expect_severity: high
+      negative:
+        - file: etc/ssh/ssh_config
+          content: |
+            Host build
+              User ci
+
+  - id: CL-SSH-MAC-001
+    title: SSH MAC
+    description: MACs entries (hmac-md5, hmac-sha1, umac, ETM variants).
+    category: mac
+    languages: [sshconfig]
+    matcher: {type: builtin, analyzer: sshconfig}
+    algorithm: "${alg}"
+    operation: mac
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use hmac-sha2-256-etm@openssh.com / hmac-sha2-512-etm@openssh.com.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: etc/ssh/sshd_config
+          content: |
+            MACs hmac-md5
+          expect_severity: medium
+      negative:
+        - file: etc/ssh/sshd_config
+          content: |
+            MaxAuthTries 3
+
+  - id: CL-SSH-PROTO-001
+    title: SSH protocol 1 enabled
+    description: Protocol 1 is broken and removed from modern OpenSSH.
+    category: protocol
+    languages: [sshconfig]
+    matcher: {type: builtin, analyzer: sshconfig}
+    algorithm: SSH-1
+    operation: protocol
+    severity: critical
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Use protocol 2 only (the default).
+    references: [rfc-9142]
+    version: 1
+    tests:
+      positive:
+        - file: etc/ssh/sshd_config
+          content: |
+            Protocol 2,1
+          expect_severity: critical
+      negative:
+        - file: etc/ssh/sshd_config
+          content: |
+            Protocol 2
+
+  - id: CL-SSH-VERIFY-001
+    title: SSH host key checking disabled
+    description: StrictHostKeyChecking no accepts any host key (MITM exposure).
+    category: protocol
+    languages: [sshconfig]
+    matcher: {type: builtin, analyzer: sshconfig}
+    algorithm: SSH
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Use StrictHostKeyChecking yes (or accept-new) with pinned known_hosts.
+    references: [rfc-9142]
+    version: 1
+    tests:
+      positive:
+        - file: home/ci/.ssh/config
+          content: |
+            Host *
+              StrictHostKeyChecking no
+      negative:
+        - file: home/ci/.ssh/config
+          content: |
+            Host *
+              StrictHostKeyChecking accept-new
+
+  - id: CL-SSH-KEY-001
+    title: SSH public key
+    description: OpenSSH public keys in authorized_keys, known_hosts and *.pub files (type and size; comments are not recorded).
+    category: asymmetric
+    languages: [any]
+    matcher: {type: builtin, analyzer: x509}
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: signature
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Rotate RSA keys < 3072 bits and DSA keys to Ed25519; plan PQC signature migration as OpenSSH support lands.
+    references: [rfc-8332, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: deploy/id_legacy.pub
+          content: |
+            ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQCie+kWs+RqBqOIJwywnbI/JvhxoQWq2J13bCCdUswER5tE/cv/SvwlMkCpBCdQl5FmjSvhNxqXH5kAB/LaK9fwKjTppUeiCCjIO/Rmb3oVHGO8yNlFulXm9kyscQD2uHXFBnDtww9JefGk1oLdsEYhaQo0y0W3CgsjUW/Ni50zzQ== fixture@example.invalid
+          expect_algorithm: RSA
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: deploy/id_ok.pub
+          content: |
+            ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBuTjKlPbsAIAST1iI6A48g3msyc7PCjXz/tWJNhQYLz fixture@example.invalid
+          expect_algorithm: Ed25519
+          expect_pqc: vulnerable
+      negative:
+        - file: deploy/README.md
+          content: |
+            Put the ssh-ed25519 deploy key in id_ok.pub.
+
+  - id: CL-ISTIO-001
+    title: Istio DestinationRule disables TLS
+    description: trafficPolicy.tls.mode DISABLE sends plaintext to the upstream.
+    category: platform
+    languages: [yaml]
+    matcher: {type: builtin, analyzer: yaml}
+    algorithm: TLS
+    operation: protocol
+    severity: medium
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Use ISTIO_MUTUAL or SIMPLE with a CA bundle.
+    references: [istio-security]
+    version: 1
+    tests:
+      positive:
+        - file: mesh/dr.yaml
+          content: |
+            apiVersion: networking.istio.io/v1
+            kind: DestinationRule
+            metadata:
+              name: legacy
+            spec:
+              host: legacy.svc.cluster.local
+              trafficPolicy:
+                tls:
+                  mode: DISABLE
+          expect_severity: medium
+      negative:
+        - file: mesh/dr.yaml
+          content: |
+            apiVersion: networking.istio.io/v1
+            kind: DestinationRule
+            metadata:
+              name: legacy
+            spec:
+              host: legacy.svc.cluster.local
+              trafficPolicy:
+                tls:
+                  mode: ISTIO_MUTUAL
+
+  - id: CL-ISTIO-002
+    title: Istio PeerAuthentication allows plaintext
+    description: mtls.mode PERMISSIVE or DISABLE accepts non-mTLS traffic.
+    category: platform
+    languages: [yaml]
+    matcher: {type: builtin, analyzer: yaml}
+    algorithm: TLS
+    operation: protocol
+    severity: medium
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Move to STRICT once all clients are in the mesh.
+    references: [istio-security]
+    version: 1
+    tests:
+      positive:
+        - file: mesh/pa.yaml
+          content: |
+            apiVersion: security.istio.io/v1
+            kind: PeerAuthentication
+            metadata:
+              name: default
+            spec:
+              mtls:
+                mode: PERMISSIVE
+      negative:
+        - file: mesh/pa.yaml
+          content: |
+            apiVersion: security.istio.io/v1
+            kind: PeerAuthentication
+            metadata:
+              name: default
+            spec:
+              mtls:
+                mode: STRICT

@@ -1,0 +1,220 @@
+# Cryptographic hygiene across languages: non-cryptographic randomness used for secrets, hardcoded keys,
+# constant IVs/nonces, and database/search/messaging clients that disable TLS or certificate checks.
+# Evidence of key/IV rules is masked (mask_literals): literal values are never stored.
+rules:
+  - id: CL-RNG-001
+    title: Non-cryptographic PRNG used near secret material
+    description: Math.random, java.util.Random/System.Random, ThreadLocalRandom, RandomStringUtils, Python random.*, C/PHP rand()/mt_rand()/uniqid() within three lines of token/secret/password/nonce/salt/key/IV/OTP/CSRF identifiers.
+    category: random
+    languages: [javascript, java, python, c, php, ruby, dotnet]
+    matcher:
+      type: regex
+      context: '(?i:token|secret|passw(?:or)?d|nonce|salt|otp|session_?id|api_?key|csrf|reset|\bkey\b|\biv\b|_key\b)|[a-z]Key\b|[a-z]Iv\b'
+      patterns:
+        - '\bMath\.random\s*\('
+        - '\bnew\s+(?:java\.util\.|System\.)?Random\s*\('
+        - '\bThreadLocalRandom\.current\s*\(\s*\)'
+        - '\bRandomStringUtils\.random(?:Alphanumeric|Alphabetic|Numeric|Ascii|Print)?\s*\('
+        - '\brandom\.(?:random|randint|randrange|choice|choices|getrandbits|sample|randbytes)\s*\('
+        - '(?:^|[^\w.>$:])(?:rand|mt_rand|lcg_value|drand48|lrand48|uniqid|str_shuffle)\s*\('
+    algorithm: insecure-prng
+    operation: random
+    severity: auto
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Use the platform CSPRNG (crypto.getRandomValues / crypto.randomBytes, SecureRandom, RandomNumberGenerator, secrets, random_bytes / random_int, getrandom/arc4random_buf).
+    references: [owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: src/reset.js
+          content: |
+            function resetToken() {
+              return Math.random().toString(36).slice(2);
+            }
+          expect_severity: medium
+        - file: src/Otp.java
+          content: |
+            int otp = new Random().nextInt(900000) + 100000;
+        - file: app/tokens.py
+          content: |
+            import random
+            session_id = "".join(random.choices(ALPHABET, k=32))
+      negative:
+        - file: src/ui.js
+          content: |
+            const jitter = Math.random() * 200;
+            setTimeout(retry, 1000 + jitter);
+        - file: app/tokens.py
+          content: |
+            import secrets
+            session_id = secrets.token_urlsafe(32)
+
+  - id: CL-RNG-002
+    title: math/rand used to fill byte buffers (Go)
+    description: math/rand.Read produces predictable bytes; it is typically used for keys, nonces or tokens.
+    category: random
+    languages: [go]
+    matcher: {type: go-ast, calls: [math/rand.Read]}
+    algorithm: insecure-prng
+    operation: random
+    severity: auto
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Use crypto/rand.Read (or crypto/rand.Text for tokens).
+    references: [owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "math/rand"
+            func Nonce() []byte { b := make([]byte, 12); rand.Read(b); return b }
+          expect_severity: medium
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/rand"
+            func Nonce() []byte { b := make([]byte, 12); rand.Read(b); return b }
+
+  - id: CL-HARDKEY-001
+    title: Hardcoded symmetric key
+    description: Key material given as a string or byte-array literal to SecretKeySpec, AES.new, createCipheriv, aes.NewCipher, openssl_encrypt, EVP/AES_set_*_key, .NET SymmetricAlgorithm.Key, CryptoJS passphrases or Fernet.
+    category: key-management
+    languages: [java, python, javascript, go, php, c, dotnet]
+    matcher:
+      type: regex
+      patterns:
+        - '\bnew\s+SecretKeySpec\s*\(\s*(?:"[^"]*"|''[^'']*'')\s*\.getBytes\s*\('
+        - '\bnew\s+SecretKeySpec\s*\(\s*new\s+byte\s*\[\s*\]\s*\{'
+        - '\.Key\s*=\s*(?:Encoding\.\w+\.GetBytes\s*\(\s*"|new\s+byte\s*\[\s*\]\s*\{|Convert\.FromBase64String\s*\(\s*")'
+        - '\bAES\.new\s*\(\s*b?["'']'
+        - '\balgorithms\.(?:AES|TripleDES|ChaCha20|Camellia|SM4)\s*\(\s*b["'']'
+        - '\bFernet\s*\(\s*b?["'']'
+        - '\bcreateCipheriv\s*\(\s*[^,]+,\s*(?:Buffer\.from\s*\(\s*)?["''`]'
+        - '\bCryptoJS\.(?:AES|DES|TripleDES|Rabbit|RC4)\.(?:en|de)crypt\s*\([^,]+,\s*["''`]'
+        - '\b(?:aes\.NewCipher|chacha20poly1305\.NewX?)\s*\(\s*\[\]byte\s*\(\s*"'
+        - '\bopenssl_(?:encrypt|decrypt)\s*\(\s*[^,]+,\s*[^,]+,\s*["'']'
+        - '\bAES_set_(?:encrypt|decrypt)_key\s*\(\s*(?:\(\s*(?:const\s+)?unsigned\s+char\s*\*\s*\)\s*)?"'
+        - '\bEVP_(?:Encrypt|Decrypt|Cipher)Init(?:_ex2?)?\s*\([^;]*?,\s*(?:\(\s*(?:const\s+)?unsigned\s+char\s*\*\s*\)\s*)?"[^"]{8,}"'
+    algorithm: hardcoded-key
+    mask_literals: true
+    operation: key_material
+    severity: auto
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Load keys from a KMS/HSM or secret manager at runtime, rotate the exposed key, and purge it from history if the repository is shared.
+    references: [owasp-crypto-storage, owasp-secrets]
+    version: 1
+    tests:
+      positive:
+        - file: src/Crypto.java
+          content: |
+            SecretKeySpec k = new SecretKeySpec("0123456789abcdef".getBytes(StandardCharsets.UTF_8), "AES");
+          expect_severity: high
+        - file: app/crypto.py
+          content: |
+            cipher = AES.new(b"sixteen byte key", AES.MODE_GCM)
+        - file: src/c.js
+          content: |
+            const c = crypto.createCipheriv('aes-256-cbc', 'a-very-secret-key-of-32-bytes!!!', iv);
+        - file: a.go
+          content: |
+            block, _ := aes.NewCipher([]byte("k3y-material-123"))
+      negative:
+        - file: src/Crypto.java
+          content: |
+            SecretKeySpec k = new SecretKeySpec(kms.decrypt(wrapped), "AES");
+        - file: src/c.js
+          content: |
+            const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+
+  - id: CL-STATICIV-001
+    title: Constant IV or nonce
+    description: IvParameterSpec/GCMParameterSpec, .NET IV, PyCryptodome/pyca modes, createCipheriv and Go CBC with a literal or all-zero IV.
+    category: symmetric
+    languages: [java, python, javascript, go, dotnet]
+    matcher:
+      type: regex
+      patterns:
+        - '\bnew\s+IvParameterSpec\s*\(\s*(?:"[^"]*"\s*\.getBytes|new\s+byte\s*\[\s*\]\s*\{|new\s+byte\s*\[\s*\d+\s*\]\s*\))'
+        - '\bnew\s+GCMParameterSpec\s*\(\s*\d+\s*,\s*(?:"[^"]*"\s*\.getBytes|new\s+byte\s*\[\s*\]\s*\{|new\s+byte\s*\[\s*\d+\s*\]\s*\))'
+        - '\.IV\s*=\s*(?:Encoding\.\w+\.GetBytes\s*\(\s*"|new\s+byte\s*\[\s*\d*\s*\]\s*(?:\{|;))'
+        - '\bmodes\.(?:CBC|GCM|CTR|CFB|OFB)\s*\(\s*(?:b["'']|bytes\s*\(\s*\d+\s*\))'
+        - '\bAES\.new\s*\([^)\n]*\b(?:iv|IV|nonce)\s*=\s*(?:b["'']|bytes\s*\(\s*\d+\s*\))'
+        - '\bcreateCipheriv\s*\(\s*[^,]+,\s*[^,]+,\s*(?:["''`]|Buffer\.alloc\s*\(\s*\d+\s*(?:,\s*0\s*)?\)|Buffer\.from\s*\(\s*["''`])'
+        - '\bcipher\.NewCBC(?:Encrypter|Decrypter)\s*\([^,]+,\s*(?:\[\]byte\s*\(\s*"|make\s*\(\s*\[\]byte\s*,\s*\d+\s*\))'
+    algorithm: static-iv
+    mask_literals: true
+    operation: encryption
+    severity: auto
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Generate a fresh random IV per message (CBC) or a unique nonce per key (GCM/CTR) and store it with the ciphertext.
+    references: [nist-sp-800-38a, owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: src/Crypto.java
+          content: |
+            cipher.init(Cipher.ENCRYPT_MODE, key, new IvParameterSpec(new byte[16]));
+          expect_severity: medium
+        - file: src/c.js
+          content: |
+            const c = crypto.createCipheriv('aes-256-cbc', key, Buffer.alloc(16, 0));
+        - file: app/c.py
+          content: |
+            enc = Cipher(algorithms.AES(key), modes.CBC(b"\x00" * 16)).encryptor()
+      negative:
+        - file: src/Crypto.java
+          content: |
+            byte[] iv = new byte[16];
+            secureRandom.nextBytes(iv);
+            cipher.init(Cipher.ENCRYPT_MODE, key, new IvParameterSpec(iv));
+
+  - id: CL-DBTLS-001
+    title: Database / search / messaging client without TLS verification
+    description: libpq sslmode=disable|allow|prefer, MySQL ssl-mode=DISABLED|PREFERRED and useSSL=false, SQL Server TrustServerCertificate=true or Encrypt=false, MongoDB tlsAllowInvalidCertificates/tlsInsecure, Elasticsearch verification_mode none / verify_certs=False, Kafka empty ssl.endpoint.identification.algorithm.
+    category: protocol
+    languages: [java, python, javascript, go, dotnet, php, ruby, rust, yaml, json, properties, config, terraform, shell, xml]
+    matcher:
+      type: regex
+      patterns:
+        - '\bsslmode\s*=\s*(?:disable|allow|prefer)\b'
+        - '(?i)\bssl[-_]?mode\s*=\s*(?:disabled|preferred)\b'
+        - '\buseSSL\s*=\s*false\b'
+        - '(?i)\bTrustServerCertificate\s*=\s*(?:true|yes)\b'
+        - '(?i)(?:^|;|"|'')\s*Encrypt\s*=\s*(?:false|no|optional)\b'
+        - '\b(?:tlsAllowInvalidCertificates|tlsAllowInvalidHostnames|tlsInsecure|sslAllowInvalidCertificates|allowInvalidCertificates)\s*[=:]\s*true\b'
+        - '\bverification_mode\s*:\s*["'']?none\b'
+        - '\bverify_certs\s*=\s*False\b'
+        - '(?m)\bssl\.endpoint\.identification\.algorithm\s*=\s*(?:""|''''|[ \t]*$)'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: medium
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Require TLS with certificate and hostname verification (sslmode=verify-full, ssl-mode=VERIFY_IDENTITY, Encrypt=Strict/TrustServerCertificate=false, verification_mode full).
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: config/application.properties
+          content: |
+            spring.datasource.url=jdbc:sqlserver://db.example.invalid:1433;databaseName=app;encrypt=true;trustServerCertificate=true
+        - file: app/db.py
+          content: |
+            DSN = "postgresql://app@db.example.invalid/app?sslmode=disable"
+        - file: config/kafka-client.properties
+          content: |
+            security.protocol=SSL
+            ssl.endpoint.identification.algorithm=
+      negative:
+        - file: app/db.py
+          content: |
+            DSN = "postgresql://app@db.example.invalid/app?sslmode=verify-full"
+        - file: config/kafka-client.properties
+          content: |
+            ssl.endpoint.identification.algorithm=https

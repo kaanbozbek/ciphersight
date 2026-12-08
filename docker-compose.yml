@@ -1,0 +1,52 @@
+# Local, single-user deployment. The UI/API is published ONLY on the host loopback interface.
+#
+#   cp .env.example .env      # optional: set CIPHERSIGHT_API_TOKEN, repo directory
+#   docker compose up --build
+#   open http://127.0.0.1:8080
+#
+# Inside the container CipherSight must listen on 0.0.0.0 so Docker can forward the port. Non-loopback binds are
+# refused unless an API token is set, or unless CIPHERSIGHT_ALLOW_INSECURE_PUBLIC_BIND=true is given explicitly.
+# That opt-in is only acceptable because the port mapping below is bound to 127.0.0.1. If you change the mapping
+# to expose the port on another interface, set CIPHERSIGHT_API_TOKEN and terminate TLS in front of CipherSight.
+name: ciphersight
+services:
+  ciphersight:
+    build: .
+    image: ciphersight:local
+    ports:
+      - "127.0.0.1:${CIPHERSIGHT_HOST_PORT:-8080}:8080"
+    environment:
+      CIPHERSIGHT_API_TOKEN: ${CIPHERSIGHT_API_TOKEN:-}
+      CIPHERSIGHT_ALLOW_INSECURE_PUBLIC_BIND: ${CIPHERSIGHT_ALLOW_INSECURE_PUBLIC_BIND:-false}
+      CIPHERSIGHT_DEMO: ${CIPHERSIGHT_DEMO:-true}
+      CIPHERSIGHT_WORKSPACE_ROOTS: /repos
+      CIPHERSIGHT_RETENTION_DAYS: ${CIPHERSIGHT_RETENTION_DAYS:-90}
+      # Optional read-only HTTPS import; empty keeps the container without any outbound traffic.
+      CIPHERSIGHT_REMOTE_HOSTS: ${CIPHERSIGHT_REMOTE_HOSTS:-}
+      CIPHERSIGHT_REMOTE_ALLOW_PRIVATE: ${CIPHERSIGHT_REMOTE_ALLOW_PRIVATE:-false}
+      # Git credentials file for private repos (PAT). Mounted from CIPHERSIGHT_HOST_CREDENTIALS_FILE.
+      CIPHERSIGHT_REMOTE_CREDENTIALS_FILE: /run/secrets/git-credentials
+      # Auto-scan interval — empty disables (e.g. 24h, 6h)
+      CIPHERSIGHT_AUTO_SCAN_INTERVAL: ${CIPHERSIGHT_AUTO_SCAN_INTERVAL:-}
+      # Webhook URL — empty disables
+      CIPHERSIGHT_WEBHOOK_URL: ${CIPHERSIGHT_WEBHOOK_URL:-}
+    volumes:
+      - ciphersight-data:/data
+      # Repositories to scan: mounted read-only. CipherSight never writes to or executes repository content.
+      - ${CIPHERSIGHT_REPOS_DIR:-./repos}:/repos:ro
+      # PAT / credentials file — read-only, mode 0400 recommended
+      - ${CIPHERSIGHT_HOST_CREDENTIALS_FILE:-./git-credentials}:/run/secrets/git-credentials:ro
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 1g
+    restart: unless-stopped
+
+volumes:
+  ciphersight-data:
+    name: ${CIPHERSIGHT_DATA_VOLUME:-${COMPOSE_PROJECT_NAME}_ciphersight-data}

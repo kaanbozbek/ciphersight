@@ -1,0 +1,24 @@
+# CipherSight default policy (builtin).
+# This is a *tool default*, not a restatement of any standard. Thresholds are an opinionated baseline
+# loosely aligned with NIST SP 800-131A Rev. 2 and RFC 8996; adapt them in your own policy file.
+id: default
+version: 1
+name: CipherSight default
+description: Fails on high/critical classical findings, legacy TLS, certificate-validation bypasses and committed private keys. PQC exposure is reported, not gated.
+kind: builtin
+scope:
+  repositories: ["*"]
+constraints:
+  fail_on_severity: high
+  min_rsa_bits: 2048
+  min_tls_version: "1.2"
+  forbidden_algorithms: [DES, 3DES, RC4, RC2, MD4]
+  forbidden_in_security_context: [MD5, SHA-1]
+  forbid_cert_validation_bypass: true
+  forbid_private_keys: true
+  pqc_vulnerable: report
+  ignore_scopes: [test, docs, example]
+  gate_new_only: true
+exceptions: []
+notes:
+  - PQC-vulnerable algorithms are reported for migration planning but do not fail the gate.

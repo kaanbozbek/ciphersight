@@ -1,0 +1,461 @@
+# Java/Kotlin/Scala (JCA/JCE) rules: lexical matching of JCA factory calls with string-literal algorithm names.
+rules:
+  - id: CL-JAVA-MD-001
+    title: MessageDigest algorithm (Java)
+    description: MessageDigest.getInstance with literal or constant algorithm name; unresolved names are reported as unknown.
+    category: hash
+    languages: [java]
+    matcher:
+      type: regex
+      patterns:
+        - 'MessageDigest\.getInstance\s*\(\s*"(?P<alg>[^"]+)"'
+        - 'MessageDigest\.getInstance\s*\(\s*(?P<alg>[A-Za-z_][\w.]*)\s*[,)]'
+    algorithm: "${alg}"
+    operation: hash
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use SHA-256 or stronger for security purposes.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: Hasher.java
+          content: |
+            class Hasher {
+              byte[] hashPassword(String password) throws Exception {
+                return MessageDigest.getInstance("MD5").digest(password.getBytes());
+              }
+            }
+          expect_algorithm: MD5
+          expect_severity: high
+        - file: Dyn.java
+          content: |
+            class Dyn {
+              byte[] h(String alg, byte[] b) throws Exception { return MessageDigest.getInstance(alg).digest(b); }
+            }
+          expect_algorithm: unknown
+          expect_severity: unknown
+      negative:
+        - file: A.java
+          content: |
+            class A {
+              // MessageDigest.getInstance("MD5") is legacy
+              void f() {}
+            }
+
+  - id: CL-JAVA-CIPHER-001
+    title: Cipher transformation (Java)
+    description: Cipher.getInstance transformation parsed into algorithm/mode/padding. Bare "AES"/"DES" defaults to ECB with common providers.
+    category: symmetric
+    languages: [java]
+    matcher:
+      type: regex
+      patterns: ['Cipher\.getInstance\s*\(\s*"(?P<alg>[^"]+)"']
+    algorithm: "${alg}"
+    default_mode: ECB
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use AES/GCM/NoPadding with unique IVs; RSA/ECB/OAEPWithSHA-256AndMGF1Padding for RSA encryption.
+    references: [nist-sp-800-131a-r2, nist-sp-800-38a, owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: Legacy.java
+          content: |
+            class Legacy { Cipher c = Cipher.getInstance("DES/ECB/PKCS5Padding"); }
+          expect_algorithm: DES
+          expect_severity: high
+        - file: Bare.java
+          content: |
+            class Bare { Cipher c = Cipher.getInstance("AES"); }
+          expect_parameter: ECB
+          expect_severity: high
+        - file: Good.java
+          content: |
+            class Good { Cipher c = Cipher.getInstance("AES/GCM/NoPadding"); }
+          expect_severity: info
+        - file: Rsa.java
+          content: |
+            class Rsa { Cipher c = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding"); }
+          expect_algorithm: RSA
+          expect_pqc: vulnerable
+      negative:
+        - file: A.java
+          content: |
+            class A { String s = "Cipher.getInstance"; }
+
+  - id: CL-JAVA-KPG-001
+    title: KeyPairGenerator (Java)
+    description: Asymmetric key generation with key size or curve from initialize(...) when present in the same statement block.
+    category: asymmetric
+    languages: [java]
+    matcher:
+      type: regex
+      patterns:
+        - 'KeyPairGenerator\.getInstance\s*\(\s*"(?P<alg>[^"]+)"[^;]{0,80};[^;]{0,200}?\.initialize\s*\(\s*(?:new\s+ECGenParameterSpec\s*\(\s*"(?P<curve>[^"]+)"|(?P<bits>[\w.]+))'
+        - 'KeyPairGenerator\.getInstance\s*\(\s*"(?P<alg>[^"]+)"'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Plan ML-KEM/ML-DSA by usage; use >= 3072-bit RSA for new classical keys.
+    references: [nist-sp-800-131a-r2, nist-ir-8547, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: Keys.java
+          content: |
+            class Keys {
+              KeyPair gen() throws Exception {
+                KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
+                kpg.initialize(2048);
+                return kpg.generateKeyPair();
+              }
+            }
+          expect_key_bits: 2048
+          expect_severity: low
+          expect_pqc: vulnerable
+        - file: Ec.java
+          content: |
+            class Ec {
+              void gen() throws Exception {
+                KeyPairGenerator kpg = KeyPairGenerator.getInstance("EC");
+                kpg.initialize(new ECGenParameterSpec("secp256r1"));
+              }
+            }
+          expect_parameter: P-256
+        - file: Pq.java
+          content: |
+            class Pq { void g() throws Exception { KeyPairGenerator.getInstance("ML-DSA-65"); } }
+          expect_algorithm: ML-DSA
+          expect_pqc: resistant_candidate
+      negative:
+        - file: A.java
+          content: |
+            class A { KeyGenerator kg = KeyGenerator.getInstance("AES"); }
+
+  - id: CL-JAVA-KG-001
+    title: Symmetric KeyGenerator (Java)
+    description: KeyGenerator.getInstance with optional init(bits).
+    category: symmetric
+    languages: [java]
+    matcher:
+      type: regex
+      patterns:
+        - 'KeyGenerator\.getInstance\s*\(\s*"(?P<alg>[^"]+)"[^;]{0,80};[^;]{0,200}?\.init\s*\(\s*(?P<bits>\d+)'
+        - '\bKeyGenerator\.getInstance\s*\(\s*"(?P<alg>[^"]+)"'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use AES-256 keys for long-term confidentiality.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: K.java
+          content: |
+            class K { void f() throws Exception { KeyGenerator kg = KeyGenerator.getInstance("DESede"); } }
+          expect_algorithm: 3DES
+          expect_severity: high
+      negative:
+        - file: K.java
+          content: |
+            class K { void f() throws Exception { KeyPairGenerator kg = KeyPairGenerator.getInstance("RSA"); } }
+
+  - id: CL-JAVA-SIG-001
+    title: Signature algorithm (Java)
+    description: Signature.getInstance — RSA/ECDSA/EdDSA/ML-DSA and digest used.
+    category: asymmetric
+    languages: [java]
+    matcher:
+      type: regex
+      patterns: ['\bSignature\.getInstance\s*\(\s*"(?P<alg>[^"]+)"']
+    algorithm: "${alg}"
+    operation: signature
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Avoid SHA-1/MD5 digests; plan ML-DSA evaluation for long-lived signatures.
+    references: [nist-sp-800-131a-r2, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: S.java
+          content: |
+            class S { Signature s = Signature.getInstance("SHA1withRSA"); }
+          expect_algorithm: RSA
+          expect_severity: high
+        - file: T.java
+          content: |
+            class T { Signature s = Signature.getInstance("SHA256withECDSA"); }
+          expect_algorithm: ECDSA
+          expect_pqc: vulnerable
+      negative:
+        - file: S.java
+          content: |
+            class S { String signature = "x"; }
+
+  - id: CL-JAVA-KA-001
+    title: Key agreement (Java)
+    description: KeyAgreement.getInstance (DH, ECDH, X25519, X448).
+    category: asymmetric
+    languages: [java]
+    matcher:
+      type: regex
+      patterns: ['\bKeyAgreement\.getInstance\s*\(\s*"(?P<alg>[^"]+)"']
+    algorithm: "${alg}"
+    operation: key_exchange
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Evaluate hybrid ML-KEM key establishment.
+    references: [nist-ir-8547, nist-fips-203]
+    version: 1
+    tests:
+      positive:
+        - file: A.java
+          content: |
+            class A { KeyAgreement ka = KeyAgreement.getInstance("ECDH"); }
+          expect_algorithm: ECDH
+          expect_pqc: vulnerable
+      negative:
+        - file: A.java
+          content: |
+            class A { Agreement ka = Agreement.of("ECDH"); }
+
+  - id: CL-JAVA-MAC-001
+    title: MAC algorithm (Java)
+    description: Mac.getInstance (HmacSHA256, HmacMD5, ...).
+    category: mac
+    languages: [java]
+    matcher:
+      type: regex
+      patterns: ['\bMac\.getInstance\s*\(\s*"(?P<alg>[^"]+)"']
+    algorithm: "${alg}"
+    operation: mac
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use HmacSHA256 or stronger.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: M.java
+          content: |
+            class M { Mac m = Mac.getInstance("HmacMD5"); }
+          expect_algorithm: HMAC
+          expect_severity: medium
+      negative:
+        - file: M.java
+          content: |
+            class M { Mac m = Mac.of(); }
+
+  - id: CL-JAVA-PBE-001
+    title: Password-based key derivation (Java)
+    description: SecretKeyFactory PBKDF2 / PBE algorithms with iteration count from PBEKeySpec in the same file.
+    category: password
+    languages: [java]
+    matcher:
+      type: regex
+      patterns: ['\bSecretKeyFactory\.getInstance\s*\(\s*"(?P<alg>[^"]+)"']
+    algorithm: "${alg}"
+    iterations: "${iter}"
+    resolve:
+      iter: 'new\s+PBEKeySpec\s*\([^,]+,[^,]+,\s*(\w+)'
+    operation: password_hashing
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use PBKDF2WithHmacSHA256 with >= 600000 iterations or Argon2id.
+    references: [owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: P.java
+          content: |
+            class P {
+              void f(char[] pw, byte[] salt) throws Exception {
+                PBEKeySpec spec = new PBEKeySpec(pw, salt, 1000, 256);
+                SecretKeyFactory f = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
+              }
+            }
+          expect_algorithm: PBKDF2
+          expect_severity: medium
+        - file: Q.java
+          content: |
+            class Q { SecretKeyFactory f = SecretKeyFactory.getInstance("PBEWithMD5AndDES"); }
+          expect_algorithm: DES
+          expect_severity: high
+      negative:
+        - file: P.java
+          content: |
+            class P { KeyFactory f = KeyFactory.getInstance("RSA"); }
+
+  - id: CL-JAVA-TLS-001
+    title: Explicit TLS/SSL protocol (Java)
+    description: SSLContext.getInstance with an explicit legacy or specific version; setEnabledProtocols lists.
+    category: protocol
+    languages: [java]
+    matcher:
+      type: regex
+      patterns:
+        - 'SSLContext\.getInstance\s*\(\s*"(?P<version>SSLv3|TLSv1|TLSv1\.1|TLSv1\.2|TLSv1\.3)"'
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use SSLContext.getInstance("TLS") with jdk.tls.disabledAlgorithms defaults, or TLSv1.3.
+    references: [rfc-8996, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: T.java
+          content: |
+            class T { SSLContext c = SSLContext.getInstance("TLSv1"); }
+          expect_severity: high
+      negative:
+        - file: T.java
+          content: |
+            class T { SSLContext c = SSLContext.getInstance("TLS"); }
+
+  - id: CL-JAVA-TLS-002
+    title: Enabled TLS protocol list (Java)
+    description: setEnabledProtocols(...) — lists allowed protocol versions; the lowest allowed version drives the assessment.
+    category: protocol
+    languages: [java]
+    matcher:
+      type: regex
+      patterns: ['setEnabledProtocols\s*\(\s*new\s+String\s*\[\s*\]\s*\{(?P<protocols>[^}]+)\}']
+    algorithm: TLS
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Enable only TLSv1.2 and TLSv1.3.
+    references: [rfc-8996, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: T.java
+          content: |
+            class T { void f(SSLSocket s) { s.setEnabledProtocols(new String[] {"TLSv1.1", "TLSv1.2"}); } }
+          expect_severity: high
+          expect_parameter: "min TLS 1.1"
+      negative:
+        - file: T.java
+          content: |
+            class T { void f(SSLSocket s) { s.setEnabledCipherSuites(x); } }
+
+  - id: CL-JAVA-VERIFY-001
+    title: Certificate or hostname verification bypass (Java)
+    description: Trust-all X509TrustManager or hostname verifiers that always return true.
+    category: protocol
+    languages: [java]
+    matcher:
+      type: regex
+      patterns:
+        - 'checkServerTrusted\s*\([^)]*\)\s*(?:throws\s+[\w.]+\s*)?\{\s*\}'
+        - 'setHostnameVerifier\s*\(\s*\(\s*\w+\s*,\s*\w+\s*\)\s*->\s*true'
+        - '\b(?:NoopHostnameVerifier|ALLOW_ALL_HOSTNAME_VERIFIER)\b'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Use the default TrustManager/HostnameVerifier; add private CAs to a truststore.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: Trust.java
+          content: |
+            class Trust implements X509TrustManager {
+              public void checkServerTrusted(X509Certificate[] c, String a) throws CertificateException {}
+            }
+          expect_severity: high
+      negative:
+        - file: Trust.java
+          content: |
+            class Trust implements X509TrustManager {
+              public void checkServerTrusted(X509Certificate[] c, String a) throws CertificateException { delegate.checkServerTrusted(c, a); }
+            }
+
+  - id: CL-JAVA-NPS-001
+    title: NamedParameterSpec (Java)
+    description: java.security.spec.NamedParameterSpec curves and PQC parameter sets (X25519, Ed25519, ML-KEM, ML-DSA).
+    category: asymmetric
+    languages: [java]
+    matcher:
+      type: regex
+      patterns:
+        - '\bnew\s+NamedParameterSpec\s*\(\s*"(?P<alg>[\w-]+)"'
+        - '\bNamedParameterSpec\.(?P<alg>X25519|X448|ED25519|ED448|ML_KEM_\d+|ML_DSA_\d+)\b'
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: X25519/Ed25519 are quantum-vulnerable; JDK 24+ provides ML-KEM/ML-DSA (JEP 496/497).
+    references: [nist-ir-8547, nist-fips-203, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: src/K.java
+          content: |
+            kpg.initialize(NamedParameterSpec.X25519);
+          expect_algorithm: X25519
+          expect_pqc: vulnerable
+        - file: src/P.java
+          content: |
+            kpg.initialize(new NamedParameterSpec("ML-KEM-768"));
+          expect_algorithm: ML-KEM
+          expect_pqc: resistant_candidate
+      negative:
+        - file: src/K.java
+          content: |
+            AlgorithmParameterSpec spec = loadSpec();
+
+  - id: CL-JAVA-ECSPEC-001
+    title: EC curve parameter (Java)
+    description: ECGenParameterSpec curve names passed to KeyPairGenerator.initialize when the generator is created elsewhere.
+    category: asymmetric
+    languages: [java]
+    matcher:
+      type: regex
+      patterns: ['\bnew\s+ECGenParameterSpec\s*\(\s*"(?P<curve>[^"]+)"']
+    algorithm: EC
+    curve: "${curve}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use P-256 or stronger; plan ML-DSA / hybrid ML-KEM migration by usage.
+    references: [nist-sp-800-186, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: src/K.java
+          content: |
+            kpg.initialize(new ECGenParameterSpec("secp192r1"));
+          expect_parameter: P-192
+          expect_severity: high
+        - file: src/B.java
+          content: |
+            AlgorithmParameterSpec s = new ECGenParameterSpec("brainpoolP512r1");
+          expect_parameter: brainpoolP512r1
+      negative:
+        - file: src/K.java
+          content: |
+            AlgorithmParameterSpec s = new ECParameterSpec(curve, g, n, 1);

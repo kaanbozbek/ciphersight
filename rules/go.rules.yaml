@@ -1,0 +1,739 @@
+# Go rules use the go-ast matcher: go/parser + import-alias resolution (high confidence, no type checking).
+rules:
+  - id: CL-GO-HASH-001
+    title: MD5 hash (Go)
+    description: Use of crypto/md5. Severity depends on purpose (security vs. checksum), inferred from context.
+    category: hash
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/md5.New, crypto/md5.Sum]}
+    algorithm: MD5
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use SHA-256 for security purposes; Argon2id for passwords.
+    references: [nist-sp-800-131a-r2, owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import hashalias "crypto/md5"
+            func Sign(token []byte) [16]byte { return hashalias.Sum(token) }
+          expect_algorithm: MD5
+          expect_severity: high
+        - file: cache.go
+          content: |
+            package a
+            import "crypto/md5"
+            // cache key for rendered pages
+            func cacheKey(b []byte) [16]byte { return md5.Sum(b) }
+          expect_severity: low
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/sha256"
+            // md5.Sum(x) appears only in this comment
+            func H(b []byte) [32]byte { return sha256.Sum256(b) }
+
+  - id: CL-GO-HASH-002
+    title: SHA-1 hash (Go)
+    description: Use of crypto/sha1.
+    category: hash
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/sha1.New, crypto/sha1.Sum]}
+    algorithm: SHA-1
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use SHA-256 or stronger for security purposes.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/sha1"
+            func F(b []byte) [20]byte { return sha1.Sum(b) }
+          expect_algorithm: SHA-1
+          expect_severity: medium
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import sha1 "crypto/sha256"
+            func F(b []byte) [32]byte { return sha1.Sum256(b) }
+
+  - id: CL-GO-HASH-003
+    title: SHA-2 / SHA-3 hash (Go)
+    description: Inventory of approved hash functions.
+    category: hash
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/sha256.New, crypto/sha256.Sum256, crypto/sha256.New224, crypto/sha256.Sum224, crypto/sha512.New, crypto/sha512.Sum512, crypto/sha512.New384, crypto/sha512.Sum384, crypto/sha3.New256, crypto/sha3.New384, crypto/sha3.New512, crypto/sha3.Sum256, golang.org/x/crypto/sha3.New256, golang.org/x/crypto/sha3.New512]}
+    algorithm: "${hash}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: No action for general hashing; do not use fast hashes for passwords.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/sha512"
+            func F(b []byte) [48]byte { return sha512.Sum384(b) }
+          expect_algorithm: SHA-384
+          expect_severity: info
+          expect_pqc: resistant_candidate
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "fmt"
+            func F() { fmt.Println("sha256.Sum256") }
+
+  - id: CL-GO-CIPHER-001
+    title: DES / Triple-DES / RC4 cipher (Go)
+    description: Use of legacy ciphers from crypto/des or crypto/rc4.
+    category: symmetric
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/des.NewCipher, crypto/des.NewTripleDESCipher, crypto/rc4.NewCipher]}
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Replace with AES-256-GCM or ChaCha20-Poly1305.
+    references: [nist-sp-800-131a-r2, rfc-7465]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/des"
+            func F(k []byte) { des.NewTripleDESCipher(k) }
+          expect_algorithm: 3DES
+          expect_severity: high
+        - file: b.go
+          content: |
+            package a
+            import "crypto/rc4"
+            func F(k []byte) { rc4.NewCipher(k) }
+          expect_algorithm: RC4
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/aes"
+            func F(k []byte) { aes.NewCipher(k) }
+
+  - id: CL-GO-CIPHER-002
+    title: AES block cipher (Go)
+    description: Inventory of crypto/aes; mode is reported by mode rules.
+    category: symmetric
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/aes.NewCipher]}
+    algorithm: AES
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use AES with an AEAD mode (GCM) and unique nonces.
+    references: [nist-sp-800-38a]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/aes"
+            func F(k []byte) { aes.NewCipher(k) }
+          expect_algorithm: AES
+          expect_pqc: resistant_candidate
+      negative:
+        - file: a.go
+          content: |
+            package a
+            func NewCipher(k []byte) {}
+            func F(k []byte) { NewCipher(k) }
+
+  - id: CL-GO-MODE-001
+    title: Block cipher mode (Go)
+    description: Block cipher modes from crypto/cipher. CBC/CTR integrity context is evaluated, not assumed.
+    category: symmetric
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/cipher.NewGCM, crypto/cipher.NewGCMWithNonceSize, crypto/cipher.NewGCMWithTagSize, crypto/cipher.NewCBCEncrypter, crypto/cipher.NewCBCDecrypter, crypto/cipher.NewCTR, crypto/cipher.NewCFBEncrypter, crypto/cipher.NewCFBDecrypter, crypto/cipher.NewOFB]}
+    algorithm: "AES/${mode}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Prefer AEAD (GCM); for CBC/CTR ensure encrypt-then-MAC.
+    references: [nist-sp-800-38a, owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import ("crypto/aes"; "crypto/cipher")
+            func F(k, iv []byte) { b, _ := aes.NewCipher(k); cipher.NewCBCEncrypter(b, iv) }
+          expect_parameter: CBC
+          expect_severity: unknown
+        - file: b.go
+          content: |
+            package a
+            import ("crypto/aes"; "crypto/cipher")
+            func F(k []byte) { b, _ := aes.NewCipher(k); cipher.NewGCM(b) }
+          expect_parameter: GCM
+          expect_severity: info
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/aes"
+            func F(k []byte) { aes.NewCipher(k) }
+
+  - id: CL-GO-RSA-001
+    title: RSA key generation (Go)
+    description: rsa.GenerateKey with key size resolved from literals/constants; unresolvable sizes are unknown.
+    category: asymmetric
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/rsa.GenerateKey], bits_arg: 1}
+    algorithm: RSA
+    key_bits: "${bits}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use >= 3072-bit keys for new classical deployments and plan ML-KEM/ML-DSA migration.
+    references: [nist-sp-800-131a-r2, nist-ir-8547, nist-fips-203, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import ("crypto/rand"; "crypto/rsa")
+            const bits = 1024
+            func F() { rsa.GenerateKey(rand.Reader, bits) }
+          expect_key_bits: 1024
+          expect_severity: high
+          expect_pqc: vulnerable
+        - file: b.go
+          content: |
+            package a
+            import ("crypto/rand"; "crypto/rsa")
+            func F() { rsa.GenerateKey(rand.Reader, 2048) }
+          expect_key_bits: 2048
+          expect_severity: low
+        - file: c.go
+          content: |
+            package a
+            import ("crypto/rand"; "crypto/rsa"; "os"; "strconv")
+            func F() { n, _ := strconv.Atoi(os.Getenv("BITS")); rsa.GenerateKey(rand.Reader, n) }
+          expect_severity: unknown
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/ecdsa"
+            func F(k *ecdsa.PrivateKey) {}
+
+  - id: CL-GO-RSA-002
+    title: RSA encryption/signature operations (Go)
+    description: RSA encryption (PKCS#1 v1.5 / OAEP) and signatures.
+    category: asymmetric
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/rsa.EncryptPKCS1v15, crypto/rsa.DecryptPKCS1v15, crypto/rsa.EncryptOAEP, crypto/rsa.DecryptOAEP, crypto/rsa.SignPKCS1v15, crypto/rsa.SignPSS]}
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: vulnerable
+    confidence: high
+    remediation: Plan ML-KEM (key transport) or ML-DSA (signatures); prefer OAEP over PKCS#1 v1.5 encryption.
+    references: [nist-ir-8547, nist-fips-203, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import ("crypto/rand"; "crypto/rsa")
+            func F(p *rsa.PublicKey, m []byte) { rsa.EncryptPKCS1v15(rand.Reader, p, m) }
+          expect_algorithm: RSA
+          expect_pqc: vulnerable
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/ed25519"
+            func F(k ed25519.PrivateKey, m []byte) { ed25519.Sign(k, m) }
+
+  - id: CL-GO-EC-001
+    title: Elliptic-curve keys and signatures (Go)
+    description: ECDSA and crypto/ecdh usage; curve resolved from elliptic.P256() / ecdh.P384() etc. P-256 and secp256k1 are distinct.
+    category: asymmetric
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/ecdsa.GenerateKey, crypto/ecdsa.Sign, crypto/ecdsa.SignASN1, crypto/ecdh.P256, crypto/ecdh.P384, crypto/ecdh.P521, crypto/ecdh.X25519, github.com/decred/dcrd/dcrec/secp256k1/v4.GeneratePrivateKey, github.com/ethereum/go-ethereum/crypto.GenerateKey]}
+    algorithm: "${alg}"
+    curve: "${curve}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Plan migration to ML-DSA (signatures) or ML-KEM / hybrid key exchange (key agreement).
+    references: [nist-ir-8547, nist-sp-800-186, nist-fips-203, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import ("crypto/ecdsa"; "crypto/elliptic"; "crypto/rand")
+            func F() { ecdsa.GenerateKey(elliptic.P384(), rand.Reader) }
+          expect_parameter: P-384
+          expect_severity: info
+          expect_pqc: vulnerable
+        - file: b.go
+          content: |
+            package a
+            import "crypto/ecdh"
+            func F() { ecdh.X25519() }
+          expect_algorithm: X25519
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/mlkem"
+            func F() { mlkem.GenerateKey768() }
+
+  - id: CL-GO-SIG-001
+    title: Ed25519 / DSA signatures (Go)
+    description: Ed25519 and legacy DSA signature APIs.
+    category: asymmetric
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/ed25519.GenerateKey, crypto/ed25519.Sign, crypto/ed25519.NewKeyFromSeed, crypto/dsa.GenerateKey, crypto/dsa.GenerateParameters, crypto/dsa.Sign]}
+    algorithm: "${pkg}"
+    operation: signature
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Plan ML-DSA (FIPS 204) evaluation; replace DSA.
+    references: [nist-fips-186-5, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import ("crypto/ed25519"; "crypto/rand")
+            func F() { ed25519.GenerateKey(rand.Reader) }
+          expect_algorithm: Ed25519
+          expect_pqc: vulnerable
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/sha256"
+            func F(b []byte) { sha256.Sum256(b) }
+
+  - id: CL-GO-TLS-001
+    title: TLS protocol version constant (Go)
+    description: Explicit TLS/SSL protocol version constants (e.g. tls.Config MinVersion). Distinguishes min vs max.
+    category: protocol
+    languages: [go]
+    matcher: {type: go-ast, refs: [crypto/tls.VersionSSL30, crypto/tls.VersionTLS10, crypto/tls.VersionTLS11, crypto/tls.VersionTLS12, crypto/tls.VersionTLS13]}
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Set MinVersion to tls.VersionTLS12 or higher (prefer TLS 1.3).
+    references: [rfc-8996, nist-sp-800-52-r2, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/tls"
+            var C = &tls.Config{MinVersion: tls.VersionTLS10}
+          expect_algorithm: TLS
+          expect_severity: high
+          expect_parameter: min
+        - file: b.go
+          content: |
+            package a
+            import "crypto/tls"
+            var C = &tls.Config{MinVersion: tls.VersionTLS13}
+          expect_severity: info
+          expect_pqc: unknown
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/tls"
+            var C = &tls.Config{}
+
+  - id: CL-GO-TLS-002
+    title: TLS certificate verification disabled (Go)
+    description: InsecureSkipVerify set to true disables certificate and hostname verification.
+    category: protocol
+    languages: [go]
+    matcher:
+      type: go-ast
+      fields:
+        - {name: crypto/tls.Config.InsecureSkipVerify, equals: ["true"]}
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Remove InsecureSkipVerify; configure RootCAs for private CAs.
+    references: [owasp-tls, nist-sp-800-52-r2]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/tls"
+            var C = &tls.Config{InsecureSkipVerify: true}
+          expect_severity: high
+        - file: b.go
+          content: |
+            package a
+            import "crypto/tls"
+            func F(c *tls.Config) { c.InsecureSkipVerify = true }
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/tls"
+            var C = &tls.Config{InsecureSkipVerify: false}
+
+  - id: CL-GO-TLS-003
+    title: Weak TLS cipher suite constant (Go)
+    description: RC4 or 3DES cipher suites configured explicitly.
+    category: protocol
+    languages: [go]
+    matcher: {type: go-ast, refs: [crypto/tls.TLS_RSA_WITH_RC4_128_SHA, crypto/tls.TLS_ECDHE_RSA_WITH_RC4_128_SHA, crypto/tls.TLS_ECDHE_ECDSA_WITH_RC4_128_SHA, crypto/tls.TLS_RSA_WITH_3DES_EDE_CBC_SHA, crypto/tls.TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA]}
+    algorithm: "${alg}"
+    operation: protocol
+    severity: high
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Remove RC4/3DES suites; rely on Go's default cipher suite selection.
+    references: [rfc-7465, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/tls"
+            var S = []uint16{tls.TLS_RSA_WITH_RC4_128_SHA}
+          expect_severity: high
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/tls"
+            var S = []uint16{tls.TLS_AES_128_GCM_SHA256}
+
+  - id: CL-GO-TLS-004
+    title: TLS key-exchange group preference (Go)
+    description: CurvePreferences entries — classical groups vs hybrid X25519MLKEM768.
+    category: protocol
+    languages: [go]
+    matcher: {type: go-ast, refs: [crypto/tls.X25519, crypto/tls.CurveP256, crypto/tls.CurveP384, crypto/tls.CurveP521, crypto/tls.X25519MLKEM768]}
+    algorithm: "${ref}"
+    curve: "${curve}"
+    operation: key_exchange
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Prefer X25519MLKEM768 where peers support it, keeping classical fallback.
+    references: [ietf-tls-hybrid-mlkem, nist-fips-203]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/tls"
+            var C = &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.X25519}}
+          expect_pqc: resistant_candidate
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/tls"
+            var C = &tls.Config{}
+
+  - id: CL-GO-PQC-001
+    title: ML-KEM key encapsulation (Go)
+    description: crypto/mlkem (FIPS 203) or legacy CIRCL Kyber usage. Applies to this primitive only.
+    category: pqc
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/mlkem.GenerateKey768, crypto/mlkem.GenerateKey1024, crypto/mlkem.NewDecapsulationKey768, crypto/mlkem.NewDecapsulationKey1024, crypto/mlkem.NewEncapsulationKey768, crypto/mlkem.NewEncapsulationKey1024, github.com/cloudflare/circl/kem/kyber/kyber768.Scheme, github.com/cloudflare/circl/kem/kyber/kyber1024.Scheme, github.com/cloudflare/circl/kem/mlkem/mlkem768.Scheme]}
+    algorithm: "${alg}"
+    operation: key_encapsulation
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: No action; verify parameter set meets policy and that hybrid deployment is considered.
+    references: [nist-fips-203, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/mlkem"
+            func F() { mlkem.GenerateKey768() }
+          expect_algorithm: ML-KEM
+          expect_parameter: ML-KEM-768
+          expect_pqc: resistant_candidate
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/ecdh"
+            func F() { ecdh.P256() }
+
+  - id: CL-GO-PWD-001
+    title: Password hashing / KDF (Go)
+    description: bcrypt, Argon2, scrypt and PBKDF2 (iterations resolved when literal).
+    category: password
+    languages: [go]
+    matcher: {type: go-ast, calls: [golang.org/x/crypto/bcrypt.GenerateFromPassword, golang.org/x/crypto/argon2.IDKey, golang.org/x/crypto/argon2.Key, golang.org/x/crypto/scrypt.Key]}
+    algorithm: "${pkg}"
+    operation: password_hashing
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Keep cost parameters at or above OWASP recommendations.
+    references: [owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "golang.org/x/crypto/bcrypt"
+            func F(p []byte) { bcrypt.GenerateFromPassword(p, 12) }
+          expect_algorithm: bcrypt
+          expect_severity: info
+      negative:
+        - file: a.go
+          content: |
+            package a
+            func GenerateFromPassword(p []byte) {}
+
+  - id: CL-GO-PWD-002
+    title: PBKDF2 (Go x/crypto)
+    description: golang.org/x/crypto/pbkdf2.Key — iteration count checked against OWASP guidance.
+    category: password
+    languages: [go]
+    matcher: {type: go-ast, calls: [golang.org/x/crypto/pbkdf2.Key], iter_arg: 2}
+    algorithm: "PBKDF2-${hash}"
+    iterations: "${iter}"
+    operation: password_hashing
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use >= 600000 iterations with SHA-256 (OWASP) or migrate to Argon2id.
+    references: [owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import ("crypto/sha256"; "golang.org/x/crypto/pbkdf2")
+            func F(p, s []byte) { pbkdf2.Key(p, s, 10000, 32, sha256.New) }
+          expect_severity: medium
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "golang.org/x/crypto/bcrypt"
+            func F(p []byte) { bcrypt.GenerateFromPassword(p, 12) }
+
+  - id: CL-GO-HMAC-001
+    title: HMAC (Go)
+    description: crypto/hmac with the hash constructor resolved from arguments.
+    category: mac
+    languages: [go]
+    matcher: {type: go-ast, calls: [crypto/hmac.New]}
+    algorithm: "HMAC-${hash}"
+    operation: mac
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use HMAC-SHA-256 or stronger.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import ("crypto/hmac"; "crypto/sha256")
+            func F(k []byte) { hmac.New(sha256.New, k) }
+          expect_algorithm: HMAC
+          expect_parameter: SHA-256
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/sha256"
+            func F(b []byte) { sha256.New() }
+
+  - id: CL-GO-NACL-001
+    title: NaCl / x/crypto Curve25519 primitives (Go)
+    description: golang.org/x/crypto curve25519, nacl/box (X25519), nacl/sign and x/crypto/ed25519 (Ed25519), nacl/secretbox and chacha20poly1305.
+    category: asymmetric
+    languages: [go]
+    matcher:
+      type: go-ast
+      calls:
+        - golang.org/x/crypto/curve25519.X25519
+        - golang.org/x/crypto/curve25519.ScalarMult
+        - golang.org/x/crypto/curve25519.ScalarBaseMult
+        - golang.org/x/crypto/nacl/box.GenerateKey
+        - golang.org/x/crypto/nacl/box.Seal
+        - golang.org/x/crypto/nacl/box.Open
+        - golang.org/x/crypto/nacl/box.Precompute
+        - golang.org/x/crypto/nacl/box.SealAnonymous
+        - golang.org/x/crypto/nacl/sign.GenerateKey
+        - golang.org/x/crypto/nacl/sign.Sign
+        - golang.org/x/crypto/ed25519.GenerateKey
+        - golang.org/x/crypto/ed25519.Sign
+        - golang.org/x/crypto/nacl/secretbox.Seal
+        - golang.org/x/crypto/nacl/secretbox.Open
+        - golang.org/x/crypto/chacha20poly1305.New
+        - golang.org/x/crypto/chacha20poly1305.NewX
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: X25519/Ed25519 are classically strong but quantum-vulnerable; plan hybrid ML-KEM / ML-DSA. Symmetric AEADs need no PQC change.
+    references: [nist-ir-8547, nist-fips-203]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import ("crypto/rand"; "golang.org/x/crypto/nacl/box")
+            func F() { box.GenerateKey(rand.Reader) }
+          expect_algorithm: X25519
+          expect_pqc: vulnerable
+        - file: b.go
+          content: |
+            package a
+            import "golang.org/x/crypto/nacl/secretbox"
+            func F(m []byte, n *[24]byte, k *[32]byte) { secretbox.Seal(nil, m, n, k) }
+          expect_pqc: resistant_candidate
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "golang.org/x/crypto/nacl/auth"
+            func F() { _ = auth.Size }
+
+  - id: CL-GO-SSH-001
+    title: SSH host key verification disabled (Go)
+    description: golang.org/x/crypto/ssh.InsecureIgnoreHostKey accepts any server key.
+    category: protocol
+    languages: [go]
+    matcher: {type: go-ast, calls: [golang.org/x/crypto/ssh.InsecureIgnoreHostKey]}
+    algorithm: SSH
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Use ssh.FixedHostKey or knownhosts.New with a pinned known_hosts file.
+    references: [rfc-9142]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "golang.org/x/crypto/ssh"
+            func F() *ssh.ClientConfig { return &ssh.ClientConfig{HostKeyCallback: ssh.InsecureIgnoreHostKey()} }
+          expect_severity: high
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "golang.org/x/crypto/ssh"
+            func F(k ssh.PublicKey) *ssh.ClientConfig { return &ssh.ClientConfig{HostKeyCallback: ssh.FixedHostKey(k)} }
+
+  - id: CL-GO-LIB-001
+    title: National, pairing and PQC crypto libraries (Go)
+    description: Imports of SM2/GOST/BLS12-381/BN254 and CIRCL PQC packages. Import evidence only; usage is not proven.
+    category: asymmetric
+    languages: [go]
+    matcher:
+      type: go-ast
+      imports:
+        - github.com/tjfoc/gmsm/...
+        - github.com/emmansun/gmsm/...
+        - github.com/ddulesov/gogost/...
+        - go.cypherpunks.ru/gogost/...
+        - github.com/cloudflare/circl/sign/bls
+        - github.com/cloudflare/circl/ecc/bls12381
+        - github.com/cloudflare/circl/sign/mldsa/...
+        - github.com/cloudflare/circl/sign/slhdsa/...
+        - github.com/cloudflare/circl/sign/ed448
+        - github.com/cloudflare/circl/kem/hqc/...
+        - github.com/supranational/blst/...
+        - github.com/consensys/gnark-crypto/ecc/bn254/...
+        - github.com/consensys/gnark-crypto/ecc/bls12-381/...
+        - github.com/kilic/bls12-381
+        - golang.org/x/crypto/bn256
+        - github.com/ethereum/go-ethereum/crypto/bn256/...
+        - github.com/herumi/bls-eth-go-binary/...
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Inventory the scheme; pairing-based and national elliptic-curve schemes are quantum-vulnerable and lack drop-in PQC replacements.
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: a.go
+          content: |
+            package a
+            import "github.com/tjfoc/gmsm/sm2"
+            var _ = sm2.GenerateKey
+          expect_algorithm: SM2
+          expect_pqc: vulnerable
+        - file: b.go
+          content: |
+            package a
+            import "github.com/consensys/gnark-crypto/ecc/bn254"
+            var _ bn254.G1Affine
+          expect_algorithm: BN254
+      negative:
+        - file: a.go
+          content: |
+            package a
+            import "crypto/sha256"
+            var _ = sha256.Size

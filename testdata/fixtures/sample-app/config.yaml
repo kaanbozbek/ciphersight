@@ -1,0 +1,4 @@
+database:
+  password: "fixture-not-a-real-secret-value"
+tls:
+  insecure_skip_verify: true

@@ -1,0 +1,12 @@
+CipherSight
+Copyright 2026 The CipherSight Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes third-party software and data under their own licenses; see THIRD_PARTY_NOTICES.md.
+In particular it includes gopkg.in/yaml.v3, which carries the following notice:
+
+  Copyright 2011-2016 Canonical Ltd.
+  Licensed under the Apache License, Version 2.0.
+
+The web UI embeds DM Sans and Space Grotesk (SIL Open Font License 1.1), and Lucide icons (ISC and MIT). See /licenses/ in the built UI.
