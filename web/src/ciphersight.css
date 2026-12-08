@@ -819,3 +819,10 @@
   .sync-label { display: none; }
   .coverage-progress { width: 80px; }
 }
+
+/* Paint the sidebar column on the shell too, so it stays dark below the sticky sidebar on long pages. */
+@media (min-width: 1001px) {
+  .app-shell {
+    background: linear-gradient(90deg, var(--nav) clamp(248px, 23.6vw, 305px), var(--bg) 0);
+  }
+}

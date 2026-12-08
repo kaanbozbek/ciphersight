@@ -86,15 +86,24 @@ A copy for other repositories is in [docs/examples/github-pr-gate.yml](docs/exam
 
 ## Screens
 
+Every figure on these pages comes from the API; there is no sample data in the UI. The screenshots use the
+synthetic demo repository (`CIPHERSIGHT_DEMO=true`).
+
 | | |
 |---|---|
-| ![Findings](docs/screenshots/desktop-dark-findings.png) Findings with filters (dark theme) | ![Finding detail](docs/screenshots/desktop-light-finding-drawer.png) Finding detail: evidence, rationale, recommendation, exception |
-| ![Git timeline](docs/screenshots/desktop-light-timeline.png) Git timeline: introduced, removed and reintroduced events | ![Migration planner](docs/screenshots/desktop-light-migration.png) Migration planner (classical vs PQC tracks) |
-| ![Inventory](docs/screenshots/desktop-dark-inventory.png) Crypto inventory | ![Reports](docs/screenshots/desktop-light-reports.png) Reports and exports |
+| ![Overview, dark theme](docs/screenshots/desktop-dark-overview.png) **Overview** (dark theme): posture banner, priority queue, trend, coverage by repository and recent scans | ![Repositories](docs/screenshots/desktop-light-repositories.png) **Repositories**: local or remote repositories, scan modes and scan history |
+| ![Findings](docs/screenshots/desktop-dark-findings.png) **Findings**: severity, PQC status and confidence as separate filters | ![Finding detail](docs/screenshots/desktop-light-finding-drawer.png) **Finding detail**: evidence, rationale, recommendation and exceptions |
+| ![Crypto inventory](docs/screenshots/desktop-light-inventory.png) **Crypto inventory**: every algorithm, primitive and key size in one place | ![Git timeline](docs/screenshots/desktop-light-timeline.png) **Git timeline**: introduced, removed and reintroduced events, base/head diff |
+| ![Migration planner](docs/screenshots/desktop-light-migration.png) **Migration planner**: classical remediation and PQC migration as separate tracks | ![Risk matrix](docs/screenshots/desktop-light-risk-matrix.png) **Risk matrix**: repositories ranked by a transparent composite score |
+| ![Policies](docs/screenshots/desktop-light-policies.png) **Policies**: built-in and organisation policies with expiring exceptions | ![Reports](docs/screenshots/desktop-light-reports.png) **Reports**: HTML, JSON, SARIF and CycloneDX CBOM exports |
 
-The other pages are Repositories, Policies (with exceptions) and Settings. The layout works at 1440, 768 and
-390 px ([mobile](docs/screenshots/mobile-light-overview.png), [tablet](docs/screenshots/tablet-light-findings.png)).
-All screenshots use the synthetic demo repository.
+Settings shows the read-only server configuration ([screenshot](docs/screenshots/desktop-light-settings.png)).
+The layout works at 1440, 768 and 390 px: [mobile overview](docs/screenshots/mobile-light-overview.png),
+[mobile findings](docs/screenshots/mobile-light-findings.png), [tablet findings](docs/screenshots/tablet-light-findings.png).
+Every page also has a dark theme (`desktop-dark-*.png` in [docs/screenshots](docs/screenshots/)).
+
+To refresh the screenshots, start a demo server and run `python scripts/screenshots.py http://127.0.0.1:8080`
+(needs Python Playwright). The script fails on console errors or horizontal overflow.
 
 ## What it detects
 
