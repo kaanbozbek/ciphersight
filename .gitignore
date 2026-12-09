@@ -15,3 +15,8 @@
 report.html
 report.json
 coverage.out
+
+# ContextPilot generated local context
+.ai-context/
+graphify-out/
+graphify-out.bak.*/
