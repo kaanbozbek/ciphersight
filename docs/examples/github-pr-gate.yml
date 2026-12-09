@@ -1,0 +1,47 @@
+# Example PR gate for another repository. Copy to .github/workflows/ and adjust CIPHERSIGHT_REF / policy path.
+# Only NEW findings between the PR base and head are gated; existing findings never fail a pull request.
+# Pin actions and the CipherSight source to commit SHAs in production.
+name: ciphersight-pr-gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write # SARIF upload to code scanning
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # base and head commits must both be available locally
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.4"
+      - name: build ciphersight from source (CLI only)
+        env:
+          CIPHERSIGHT_REPO: https://github.com/OWNER/ciphersight.git # replace with the published location
+          CIPHERSIGHT_REF: v0.1.0                                   # pin a tag or commit SHA
+        run: |
+          git clone --depth 1 --branch "$CIPHERSIGHT_REF" "$CIPHERSIGHT_REPO" /tmp/ciphersight-src
+          (cd /tmp/ciphersight-src && CGO_ENABLED=0 go build -o /tmp/ciphersight ./cmd/ciphersight)
+      - name: diff base..head with policy gate
+        id: gate
+        run: |
+          set +e
+          /tmp/ciphersight diff . --base "origin/${{ github.base_ref }}" --head HEAD \
+            --policy default --format sarif --output ciphersight.sarif
+          code=$?
+          /tmp/ciphersight diff . --base "origin/${{ github.base_ref }}" --head HEAD --policy default --quiet >> "$GITHUB_STEP_SUMMARY"
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          # 0 = pass, 1 = policy fail (new regressions), 2 = execution error
+          exit $code
+      - name: upload SARIF
+        if: always() && hashFiles('ciphersight.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ciphersight.sarif
+          category: ciphersight

@@ -1,0 +1,593 @@
+# Python rules: language-aware lexical matching on comment/docstring-stripped source (medium confidence).
+rules:
+  - id: CL-PY-HASH-001
+    title: Hash function (Python)
+    description: hashlib / cryptography / PyCryptodome hash constructors. MD5/SHA-1 severity depends on inferred purpose.
+    category: hash
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - '\bhashlib\.(?P<alg>md5|sha1|sha224|sha256|sha384|sha512|sha3_256|sha3_384|sha3_512|blake2b|blake2s)\s*\('
+        - '\bhashlib\.new\(\s*[''"](?P<alg>[\w-]+)[''"]'
+        - '\bhashes\.(?P<alg>MD5|SHA1|SHA224|SHA256|SHA384|SHA512|SHA3_256|SHA3_512|BLAKE2b)\s*\('
+        - '\b(?P<alg>MD5|SHA1|SHA256|SHA512)\.new\s*\('
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use SHA-256+ for security; use a password KDF (Argon2id) for passwords.
+    references: [nist-sp-800-131a-r2, owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: auth.py
+          content: |
+            import hashlib
+            def store_password(password):
+                return hashlib.md5(password.encode()).hexdigest()
+          expect_algorithm: MD5
+          expect_severity: high
+        - file: util.py
+          content: |
+            import hashlib
+            def file_checksum(data):
+                return hashlib.md5(data).hexdigest()
+          expect_severity: low
+        - file: tests/test_util.py
+          content: |
+            import hashlib
+            def test_sig():
+                assert hashlib.sha1(b"x").hexdigest()
+          expect_severity: info
+        - file: h.py
+          content: |
+            from cryptography.hazmat.primitives import hashes
+            d = hashes.SHA256()
+          expect_algorithm: SHA-256
+          expect_pqc: resistant_candidate
+      negative:
+        - file: a.py
+          content: |
+            # hashlib.md5(x) is mentioned in a comment only
+            def f():
+                """Example: hashlib.md5(b'x')"""
+                return 1
+
+  - id: CL-PY-CIPHER-001
+    title: Symmetric cipher (Python)
+    description: PyCryptodome and pyca/cryptography ciphers with mode resolution (ECB/CBC/GCM...).
+    category: symmetric
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - 'Cipher\s*\(\s*algorithms\.(?P<alg>\w+)\([^)]*\)\s*,\s*modes\.(?P<mode>\w+)'
+        - '\b(?P<alg>DES3|DES|ARC4|Blowfish|AES|ChaCha20)\.new\s*\((?:[^)]*?MODE_(?P<mode>[A-Z]+))?'
+        - '\balgorithms\.(?P<alg>TripleDES|ARC4|Blowfish)\b'
+        - '\b(?P<alg>AESGCM|AESCCM|AESSIV|AESOCB3|ChaCha20Poly1305)\s*\('
+    algorithm: "${alg}"
+    mode: "${mode}"
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use AES-GCM or ChaCha20-Poly1305 (AEAD).
+    references: [nist-sp-800-131a-r2, nist-sp-800-38a, owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: legacy.py
+          content: |
+            from Crypto.Cipher import DES
+            c = DES.new(key, DES.MODE_ECB)
+          expect_algorithm: DES
+          expect_severity: high
+        - file: enc.py
+          content: |
+            from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+            c = Cipher(algorithms.AES(key), modes.ECB())
+          expect_algorithm: AES
+          expect_parameter: ECB
+          expect_severity: high
+        - file: aead.py
+          content: |
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            aes = AESGCM(key)
+          expect_severity: info
+          expect_parameter: GCM
+      negative:
+        - file: a.py
+          content: |
+            import json
+            data = json.loads("{}")
+
+  - id: CL-PY-RSA-001
+    title: RSA key generation (Python)
+    description: rsa.generate_private_key / RSA.generate with key size (literal, constant or unknown).
+    category: asymmetric
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - 'rsa\.generate_private_key\s*\([^)]*?key_size\s*=\s*(?P<bits>[\w.]+)'
+        - 'rsa\.generate_private_key\s*\(\s*\d+\s*,\s*(?P<bits>[\w.]+)'
+        - '\bRSA\.generate\s*\(\s*(?:bits\s*=\s*)?(?P<bits>[\w.]+)'
+    algorithm: RSA
+    key_bits: "${bits}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use >= 3072-bit keys for new classical deployments; plan PQC migration by usage.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: keys.py
+          content: |
+            from cryptography.hazmat.primitives.asymmetric import rsa
+            KEY_SIZE = 2048
+            k = rsa.generate_private_key(public_exponent=65537, key_size=KEY_SIZE)
+          expect_key_bits: 2048
+          expect_severity: low
+          expect_pqc: vulnerable
+        - file: k2.py
+          content: |
+            from Crypto.PublicKey import RSA
+            k = RSA.generate(1024)
+          expect_severity: high
+        - file: k3.py
+          content: |
+            from cryptography.hazmat.primitives.asymmetric import rsa
+            k = rsa.generate_private_key(public_exponent=65537, key_size=settings.bits)
+          expect_severity: unknown
+      negative:
+        - file: a.py
+          content: |
+            from cryptography.hazmat.primitives.asymmetric import ec
+            k = ec.generate_private_key(ec.SECP384R1())
+
+  - id: CL-PY-EC-001
+    title: Elliptic curve keys (Python)
+    description: Named curves in pyca/cryptography and PyCryptodome. P-256 (SECP256R1) and secp256k1 are normalised separately.
+    category: asymmetric
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - '\bec\.(?P<curve>SECP\d+[RK]1|SECT\d+[RK]1|BrainpoolP\d+R1)\s*\('
+        - '\bECC\.generate\s*\(\s*curve\s*=\s*[''"](?P<curve>[\w-]+)[''"]'
+    algorithm: EC
+    curve: "${curve}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Plan ML-DSA (signatures) or ML-KEM/hybrid (key agreement) migration by usage.
+    references: [nist-sp-800-186, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            from cryptography.hazmat.primitives.asymmetric import ec
+            k = ec.generate_private_key(ec.SECP256K1())
+          expect_parameter: secp256k1
+          expect_pqc: vulnerable
+        - file: b.py
+          content: |
+            from cryptography.hazmat.primitives.asymmetric import ec
+            k = ec.generate_private_key(ec.SECP256R1())
+          expect_parameter: P-256
+          expect_severity: info
+      negative:
+        - file: a.py
+          content: |
+            curve = "secp256k1"  # plain string, no API call
+
+  - id: CL-PY-EDX-001
+    title: Ed25519 / X25519 (Python)
+    description: Edwards/Montgomery curve keys in pyca/cryptography.
+    category: asymmetric
+    languages: [python]
+    matcher:
+      type: regex
+      patterns: ['\b(?P<alg>Ed25519|X25519|Ed448|X448)PrivateKey\.generate\s*\(']
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Plan ML-DSA (Ed25519) or hybrid ML-KEM (X25519) evaluation.
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+            k = X25519PrivateKey.generate()
+          expect_algorithm: X25519
+          expect_pqc: vulnerable
+      negative:
+        - file: a.py
+          content: |
+            k = load_key()
+
+  - id: CL-PY-DSADH-001
+    title: DSA / DH parameters (Python)
+    description: DSA keys and finite-field DH parameters with key size.
+    category: asymmetric
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>dsa)\.generate_private_key\s*\(\s*(?:key_size\s*=\s*)?(?P<bits>[\w.]+)'
+        - '\b(?P<alg>dh)\.generate_parameters\s*\([^)]*?key_size\s*=\s*(?P<bits>[\w.]+)'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Replace DSA with ECDSA/Ed25519 now and plan ML-DSA; use ECDHE/hybrid instead of FFDH.
+    references: [nist-fips-186-5, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            from cryptography.hazmat.primitives.asymmetric import dh
+            p = dh.generate_parameters(generator=2, key_size=1024)
+          expect_algorithm: DH
+          expect_severity: high
+      negative:
+        - file: a.py
+          content: |
+            import dhash
+
+  - id: CL-PY-TLS-001
+    title: Explicit TLS/SSL protocol version (Python)
+    description: ssl.PROTOCOL_* constants and TLSVersion minimum settings.
+    category: protocol
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - '\bssl\.PROTOCOL_(?P<version>SSLv2|SSLv3|TLSv1_1|TLSv1_2|TLSv1)\b'
+        - 'minimum_version\s*=\s*ssl\.TLSVersion\.(?P<version>SSLv3|TLSv1_1|TLSv1_2|TLSv1_3|TLSv1)\b'
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use ssl.create_default_context() and minimum_version = TLSv1_2 or higher.
+    references: [rfc-8996, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            import ssl
+            ctx = ssl.SSLContext(ssl.PROTOCOL_TLSv1)
+          expect_algorithm: TLS
+          expect_severity: high
+        - file: b.py
+          content: |
+            import ssl
+            ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+          expect_severity: info
+      negative:
+        - file: a.py
+          content: |
+            import ssl
+            ctx = ssl.create_default_context()
+
+  - id: CL-PY-VERIFY-001
+    title: TLS certificate verification disabled (Python)
+    description: requests/httpx verify=False, unverified SSL contexts, CERT_NONE, check_hostname=False.
+    category: protocol
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - '\bverify\s*=\s*False\b'
+        - '\bssl\._create_unverified_context\s*\('
+        - '\bverify_mode\s*=\s*ssl\.CERT_NONE\b'
+        - '\bcheck_hostname\s*=\s*False\b'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Keep verification enabled; pass a CA bundle path for private CAs.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: client.py
+          content: |
+            import requests
+            r = requests.get(url, verify=False)
+          expect_severity: high
+      negative:
+        - file: client.py
+          content: |
+            import requests
+            r = requests.get(url, verify="/etc/ssl/ca.pem")
+
+  - id: CL-PY-PWD-001
+    title: Password hashing function (Python)
+    description: bcrypt, argon2-cffi, scrypt and passlib usage (inventory of good practice).
+    category: password
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>bcrypt)\.(?:hashpw|gensalt)\s*\('
+        - '\b(?P<alg>argon2)\.PasswordHasher\s*\('
+        - '\bhashlib\.(?P<alg>scrypt)\s*\('
+        - '\b(?P<alg>argon2|bcrypt|scrypt)\.(?:hash|using)\s*\('
+    algorithm: "${alg}"
+    operation: password_hashing
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Keep parameters at or above OWASP recommendations.
+    references: [owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            import bcrypt
+            h = bcrypt.hashpw(pw, bcrypt.gensalt(12))
+          expect_algorithm: bcrypt
+          expect_severity: info
+      negative:
+        - file: a.py
+          content: |
+            import hashlib
+            h = hashlib.sha256(b"x")
+
+  - id: CL-PY-PWD-002
+    title: PBKDF2 (Python)
+    description: hashlib.pbkdf2_hmac / cryptography PBKDF2HMAC with iteration count.
+    category: password
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - 'hashlib\.pbkdf2_hmac\s*\(\s*[''"](?P<hash>\w+)[''"]\s*,[^,]+,[^,]+,\s*(?:iterations\s*=\s*)?(?P<iter>[\w.]+)'
+        - 'PBKDF2HMAC\s*\([^)]*?algorithm\s*=\s*hashes\.(?P<hash>\w+)\(\)[^)]*?iterations\s*=\s*(?P<iter>[\w.]+)'
+    algorithm: "PBKDF2-${hash}"
+    iterations: "${iter}"
+    operation: password_hashing
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use >= 600000 iterations (PBKDF2-HMAC-SHA256) or Argon2id.
+    references: [owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            import hashlib
+            dk = hashlib.pbkdf2_hmac('sha256', pw, salt, 100000)
+          expect_severity: medium
+        - file: b.py
+          content: |
+            import hashlib
+            ITER = 600000
+            dk = hashlib.pbkdf2_hmac('sha256', pw, salt, ITER)
+          expect_severity: info
+      negative:
+        - file: a.py
+          content: |
+            import hashlib
+            h = hashlib.sha256(pw)
+
+  - id: CL-PY-PQC-001
+    title: Post-quantum KEM / signature via liboqs (Python)
+    description: oqs.KeyEncapsulation / oqs.Signature algorithm names, including legacy Kyber/Dilithium names.
+    category: pqc
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - '\boqs\.(?:KeyEncapsulation|Signature)\s*\(\s*[''"](?P<alg>[\w-]+)[''"]'
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use final-standard names (ML-KEM-768, ML-DSA-65) and a library implementing FIPS 203/204.
+    references: [nist-fips-203, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            import oqs
+            kem = oqs.KeyEncapsulation("Kyber768")
+          expect_algorithm: ML-KEM
+          expect_severity: low
+          expect_pqc: resistant_candidate
+        - file: b.py
+          content: |
+            import oqs
+            sig = oqs.Signature("ML-DSA-65")
+          expect_algorithm: ML-DSA
+          expect_severity: info
+      negative:
+        - file: a.py
+          content: |
+            import oqs
+
+  - id: CL-PY-ECDSA-LIB-001
+    title: python-ecdsa keys
+    description: ecdsa.SigningKey.generate (default curve NIST192p when none is given).
+    category: asymmetric
+    languages: [python]
+    matcher:
+      type: regex
+      require_any: ['\bimport\s+ecdsa\b|\bfrom\s+ecdsa\b']
+      patterns:
+        - '\bSigningKey\.generate\s*\(\s*(?:curve\s*=\s*)?(?:ecdsa\.)?(?:curves\.)?(?P<curve>NIST\d+p|SECP\d+k1|BRAINPOOLP\d+r1|Ed25519|Ed448)?'
+    algorithm: ECDSA
+    curve: "${curve}"
+    defaults:
+      curve: NIST192p
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Pass an explicit curve (NIST256p or stronger); the library default P-192 is below current minimums.
+    references: [nist-sp-800-186, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            from ecdsa import SigningKey
+            sk = SigningKey.generate()
+          expect_parameter: P-192
+        - file: b.py
+          content: |
+            import ecdsa
+            sk = ecdsa.SigningKey.generate(curve=ecdsa.SECP256k1)
+          expect_parameter: secp256k1
+      negative:
+        - file: a.py
+          content: |
+            from nacl.signing import SigningKey as K
+            x = 1
+
+  - id: CL-PY-ECX-001
+    title: ECDSA / ECDH operations (pyca/cryptography)
+    description: ec.ECDSA(hash) signatures and ec.ECDH() key agreement.
+    category: asymmetric
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - '\bec\.(?P<alg>ECDSA)\s*\(\s*(?:hashes\.)?(?P<hash>SHA1|SHA224|SHA256|SHA384|SHA512|SHA3_256)\s*\('
+        - '\bec\.(?P<alg>ECDH)\s*\(\s*\)'
+    algorithm: "${alg}"
+    hash: "${hash}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use SHA-256+ with ECDSA; plan ML-DSA / hybrid ML-KEM migration.
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            sig = key.sign(data, ec.ECDSA(hashes.SHA256()))
+          expect_algorithm: ECDSA
+          expect_pqc: vulnerable
+      negative:
+        - file: a.py
+          content: |
+            sig = key.sign(data, padding.PSS(mgf, 32), hashes.SHA256())
+
+  - id: CL-PY-SSH-001
+    title: Paramiko key generation
+    description: paramiko RSAKey/DSSKey/ECDSAKey.generate.
+    category: asymmetric
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>RSA|DSS|ECDSA|Ed25519)Key\.generate\s*\(\s*(?:bits\s*=\s*)?(?P<bits>\d+)?'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Generate Ed25519 or RSA >= 3072; never DSS.
+    references: [rfc-8332, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            key = paramiko.RSAKey.generate(1024)
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: b.py
+          content: |
+            key = paramiko.DSSKey.generate(bits=1024)
+          expect_algorithm: DSA
+      negative:
+        - file: a.py
+          content: |
+            key = paramiko.RSAKey.from_private_key_file(path)
+
+  - id: CL-PY-SSH-002
+    title: SSH host key verification disabled (Paramiko)
+    description: AutoAddPolicy / WarningPolicy accept unknown host keys.
+    category: protocol
+    languages: [python]
+    matcher:
+      type: regex
+      patterns: ['\bset_missing_host_key_policy\s*\(\s*(?:paramiko\.)?(?:client\.)?(?:AutoAddPolicy|WarningPolicy)\s*\(']
+    algorithm: SSH
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Use RejectPolicy with load_system_host_keys() or a pinned known_hosts.
+    references: [rfc-9142]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+      negative:
+        - file: a.py
+          content: |
+            client.set_missing_host_key_policy(paramiko.RejectPolicy())
+
+  - id: CL-PY-NACL-001
+    title: PyNaCl / ECIES libraries (Python)
+    description: PyNaCl signing (Ed25519), public Box (X25519), secret SecretBox and pwhash modules; eciespy.
+    category: asymmetric
+    languages: [python]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>nacl\.(?:signing|public|secret|pwhash))\b'
+        - '\b(?:from|import)\s+(?P<alg>ecies)\b'
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Curve25519/secp256k1-based primitives are quantum-vulnerable; plan hybrid ML-KEM / ML-DSA.
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: a.py
+          content: |
+            from nacl.signing import SigningKey
+          expect_algorithm: Ed25519
+        - file: b.py
+          content: |
+            from ecies import encrypt, decrypt
+          expect_algorithm: ECIES
+      negative:
+        - file: a.py
+          content: |
+            from nacl_helpers import thing

@@ -1,0 +1,10 @@
+const crypto = require('crypto');
+const EC = require('elliptic').ec;
+const ec = new EC('p192');
+const { bls12_381 } = require('@noble/curves/bls12-381');
+const { bn254 } = require('@noble/curves/bn254');
+const sm = require('sm-crypto');
+const { publicKey } = crypto.generateKeyPairSync('ec', { namedCurve: 'secp521r1' });
+const kp2 = crypto.generateKeyPairSync('ed448');
+const kp3 = crypto.generateKeyPairSync('x448');
+const e = require('eciesjs');

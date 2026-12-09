@@ -1,0 +1,969 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "CipherSight",
+          "version": "golden",
+          "informationUri": "https://github.com/kaanbozbek/ciphersight",
+          "rules": [
+            {
+              "id": "CL-CONF-VERIFY-001",
+              "name": "TLSverificationdisabledinconfiguration",
+              "shortDescription": {
+                "text": "TLS verification disabled in configuration"
+              },
+              "fullDescription": {
+                "text": "Configuration keys that disable certificate verification (insecureSkipVerify true, ssl_verify false...)."
+              },
+              "help": {
+                "text": "Re-enable verification and configure a CA bundle."
+              },
+              "helpUri": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "protocol"
+                ]
+              }
+            },
+            {
+              "id": "CL-GO-HASH-001",
+              "name": "MD5hash(Go)",
+              "shortDescription": {
+                "text": "MD5 hash (Go)"
+              },
+              "fullDescription": {
+                "text": "Use of crypto/md5. Severity depends on purpose (security vs. checksum), inferred from context."
+              },
+              "help": {
+                "text": "Use SHA-256 for security purposes; Argon2id for passwords."
+              },
+              "helpUri": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "hash"
+                ]
+              }
+            },
+            {
+              "id": "CL-GO-RSA-001",
+              "name": "RSAkeygeneration(Go)",
+              "shortDescription": {
+                "text": "RSA key generation (Go)"
+              },
+              "fullDescription": {
+                "text": "rsa.GenerateKey with key size resolved from literals/constants; unresolvable sizes are unknown."
+              },
+              "help": {
+                "text": "Use \u003e= 3072-bit keys for new classical deployments and plan ML-KEM/ML-DSA migration."
+              },
+              "helpUri": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "asymmetric"
+                ]
+              }
+            },
+            {
+              "id": "CL-GO-TLS-001",
+              "name": "TLSprotocolversionconstant(Go)",
+              "shortDescription": {
+                "text": "TLS protocol version constant (Go)"
+              },
+              "fullDescription": {
+                "text": "Explicit TLS/SSL protocol version constants (e.g. tls.Config MinVersion). Distinguishes min vs max."
+              },
+              "help": {
+                "text": "Set MinVersion to tls.VersionTLS12 or higher (prefer TLS 1.3)."
+              },
+              "helpUri": "https://www.rfc-editor.org/rfc/rfc8996",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "protocol"
+                ]
+              }
+            },
+            {
+              "id": "CL-GO-TLS-002",
+              "name": "TLScertificateverificationdisabled(Go)",
+              "shortDescription": {
+                "text": "TLS certificate verification disabled (Go)"
+              },
+              "fullDescription": {
+                "text": "InsecureSkipVerify set to true disables certificate and hostname verification."
+              },
+              "help": {
+                "text": "Remove InsecureSkipVerify; configure RootCAs for private CAs."
+              },
+              "helpUri": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "protocol"
+                ]
+              }
+            },
+            {
+              "id": "CL-JAVA-CIPHER-001",
+              "name": "Ciphertransformation(Java)",
+              "shortDescription": {
+                "text": "Cipher transformation (Java)"
+              },
+              "fullDescription": {
+                "text": "Cipher.getInstance transformation parsed into algorithm/mode/padding. Bare \"AES\"/\"DES\" defaults to ECB with common providers."
+              },
+              "help": {
+                "text": "Use AES/GCM/NoPadding with unique IVs; RSA/ECB/OAEPWithSHA-256AndMGF1Padding for RSA encryption."
+              },
+              "helpUri": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "symmetric"
+                ]
+              }
+            },
+            {
+              "id": "CL-JAVA-MD-001",
+              "name": "MessageDigestalgorithm(Java)",
+              "shortDescription": {
+                "text": "MessageDigest algorithm (Java)"
+              },
+              "fullDescription": {
+                "text": "MessageDigest.getInstance with literal or constant algorithm name; unresolved names are reported as unknown."
+              },
+              "help": {
+                "text": "Use SHA-256 or stronger for security purposes."
+              },
+              "helpUri": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "hash"
+                ]
+              }
+            },
+            {
+              "id": "CL-JS-CIPHER-001",
+              "name": "Symmetriccipher(Node.js)",
+              "shortDescription": {
+                "text": "Symmetric cipher (Node.js)"
+              },
+              "fullDescription": {
+                "text": "crypto.createCipheriv/createDecipheriv/createCipher with OpenSSL cipher names (des-ede3-cbc, aes-256-gcm, rc4...)."
+              },
+              "help": {
+                "text": "Use aes-256-gcm or chacha20-poly1305 with unique IVs."
+              },
+              "helpUri": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "symmetric"
+                ]
+              }
+            },
+            {
+              "id": "CL-JS-HMAC-001",
+              "name": "HMAC(Node.js)",
+              "shortDescription": {
+                "text": "HMAC (Node.js)"
+              },
+              "fullDescription": {
+                "text": "crypto.createHmac with literal hash."
+              },
+              "help": {
+                "text": "Use HMAC-SHA-256 or stronger."
+              },
+              "helpUri": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "mac"
+                ]
+              }
+            },
+            {
+              "id": "CL-JS-TLS-001",
+              "name": "TLScertificateverificationdisabled(Node.js)",
+              "shortDescription": {
+                "text": "TLS certificate verification disabled (Node.js)"
+              },
+              "fullDescription": {
+                "text": "rejectUnauthorized false, NODE_TLS_REJECT_UNAUTHORIZED=0 or no-op checkServerIdentity."
+              },
+              "help": {
+                "text": "Remove the bypass; supply the CA via the `ca` option."
+              },
+              "helpUri": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "protocol"
+                ]
+              }
+            },
+            {
+              "id": "CL-K8S-INGRESS-001",
+              "name": "KubernetesIngressTLStermination",
+              "shortDescription": {
+                "text": "Kubernetes Ingress TLS termination"
+              },
+              "fullDescription": {
+                "text": "Ingress TLS sections (secret references only) or absence of TLS."
+              },
+              "help": {
+                "text": "Ensure TLS terminates at the ingress or upstream; configure protocols/ciphers on the controller."
+              },
+              "helpUri": "https://kubernetes.io/docs/concepts/services-networking/ingress/#tls",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "platform"
+                ]
+              }
+            },
+            {
+              "id": "CL-K8S-INGRESS-002",
+              "name": "Ingressssl-protocolsannotation",
+              "shortDescription": {
+                "text": "Ingress ssl-protocols annotation"
+              },
+              "fullDescription": {
+                "text": "ingress-nginx ssl-protocols annotation; lowest allowed version drives severity."
+              },
+              "help": {
+                "text": "Allow only TLSv1.2 TLSv1.3."
+              },
+              "helpUri": "https://www.rfc-editor.org/rfc/rfc8996",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "platform"
+                ]
+              }
+            },
+            {
+              "id": "CL-PY-EC-001",
+              "name": "Ellipticcurvekeys(Python)",
+              "shortDescription": {
+                "text": "Elliptic curve keys (Python)"
+              },
+              "fullDescription": {
+                "text": "Named curves in pyca/cryptography and PyCryptodome. P-256 (SECP256R1) and secp256k1 are normalised separately."
+              },
+              "help": {
+                "text": "Plan ML-DSA (signatures) or ML-KEM/hybrid (key agreement) migration by usage."
+              },
+              "helpUri": "https://csrc.nist.gov/pubs/sp/800/186/final",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "asymmetric"
+                ]
+              }
+            },
+            {
+              "id": "CL-PY-HASH-001",
+              "name": "Hashfunction(Python)",
+              "shortDescription": {
+                "text": "Hash function (Python)"
+              },
+              "fullDescription": {
+                "text": "hashlib / cryptography / PyCryptodome hash constructors. MD5/SHA-1 severity depends on inferred purpose."
+              },
+              "help": {
+                "text": "Use SHA-256+ for security; use a password KDF (Argon2id) for passwords."
+              },
+              "helpUri": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "hash"
+                ]
+              }
+            },
+            {
+              "id": "CL-PY-RSA-001",
+              "name": "RSAkeygeneration(Python)",
+              "shortDescription": {
+                "text": "RSA key generation (Python)"
+              },
+              "fullDescription": {
+                "text": "rsa.generate_private_key / RSA.generate with key size (literal, constant or unknown)."
+              },
+              "help": {
+                "text": "Use \u003e= 3072-bit keys for new classical deployments; plan PQC migration by usage."
+              },
+              "helpUri": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+              "properties": {
+                "tags": [
+                  "cryptography",
+                  "asymmetric"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "CL-PY-HASH-001",
+          "ruleIndex": 13,
+          "level": "error",
+          "message": {
+            "text": "Hash function (Python): SHA-1. Classical severity high, PQC status not_applicable, confidence medium. Recommendation: Store passwords with Argon2id (or scrypt/bcrypt/PBKDF2 with OWASP parameters)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/crypto.py"
+                },
+                "region": {
+                  "startLine": 9,
+                  "snippet": {
+                    "text": "return hashlib.sha1(password.encode()).hexdigest()"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "c0796f124f762af5f9e1e825"
+          },
+          "properties": {
+            "algorithm": "SHA-1",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "not_applicable",
+            "scope": "production",
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "CL-PY-HASH-001",
+          "ruleIndex": 13,
+          "level": "note",
+          "message": {
+            "text": "Hash function (Python): MD5. Classical severity low, PQC status not_applicable, confidence medium. Recommendation: Acceptable as a non-security checksum; prefer SHA-256 where cheap."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/crypto.py"
+                },
+                "region": {
+                  "startLine": 13,
+                  "snippet": {
+                    "text": "return hashlib.md5(body).hexdigest() # cache etag"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "b6a77ea1666663e3d1f9b7a3"
+          },
+          "properties": {
+            "algorithm": "MD5",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "not_applicable",
+            "scope": "production",
+            "severity": "low"
+          }
+        },
+        {
+          "ruleId": "CL-PY-EC-001",
+          "ruleIndex": 12,
+          "level": "note",
+          "message": {
+            "text": "Elliptic curve keys (Python): EC-256 (P-256). Classical severity info, PQC status vulnerable, confidence medium. Recommendation: Determine the key's usage (signature vs. key establishment), then plan ML-DSA or ML-KEM migration accordingly."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/crypto.py"
+                },
+                "region": {
+                  "startLine": 17,
+                  "snippet": {
+                    "text": "k1 = ec.generate_private_key(ec.SECP256R1())"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "a7c7234cf61bba9c64727265"
+          },
+          "properties": {
+            "algorithm": "EC",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "vulnerable",
+            "scope": "production",
+            "severity": "info"
+          }
+        },
+        {
+          "ruleId": "CL-PY-EC-001",
+          "ruleIndex": 12,
+          "level": "note",
+          "message": {
+            "text": "Elliptic curve keys (Python): EC-256 (secp256k1). Classical severity info, PQC status vulnerable, confidence medium. Recommendation: Determine the key's usage (signature vs. key establishment), then plan ML-DSA or ML-KEM migration accordingly."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/crypto.py"
+                },
+                "region": {
+                  "startLine": 18,
+                  "snippet": {
+                    "text": "k2 = ec.generate_private_key(ec.SECP256K1())"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "dadf9bfa9ded312fec0ed884"
+          },
+          "properties": {
+            "algorithm": "EC",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "vulnerable",
+            "scope": "production",
+            "severity": "info"
+          }
+        },
+        {
+          "ruleId": "CL-PY-RSA-001",
+          "ruleIndex": 14,
+          "level": "warning",
+          "message": {
+            "text": "RSA key generation (Python): RSA. Classical severity unknown, PQC status vulnerable, confidence medium. Recommendation: Determine the key's usage (signature vs. key establishment), then plan ML-DSA or ML-KEM migration accordingly."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app/crypto.py"
+                },
+                "region": {
+                  "startLine": 19,
+                  "snippet": {
+                    "text": "k3 = rsa.generate_private_key(public_exponent=65537, key_size=size)"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "b6345005cd76e05bc2b11114"
+          },
+          "properties": {
+            "algorithm": "RSA",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "vulnerable",
+            "scope": "production",
+            "severity": "unknown"
+          }
+        },
+        {
+          "ruleId": "CL-CONF-VERIFY-001",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "TLS verification disabled in configuration: TLS. Classical severity high, PQC status not_applicable, confidence medium. Recommendation: Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "config.yaml"
+                },
+                "region": {
+                  "startLine": 4,
+                  "snippet": {
+                    "text": "insecure_skip_verify: true"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "d38e6f5a3ee9f3eaab9ce986"
+          },
+          "properties": {
+            "algorithm": "TLS",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "not_applicable",
+            "scope": "production",
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "CL-K8S-INGRESS-002",
+          "ruleIndex": 11,
+          "level": "error",
+          "message": {
+            "text": "Ingress ssl-protocols annotation: TLS (allowed: TLS 1.1, TLS 1.2 (min TLS 1.1)). Classical severity high, PQC status vulnerable, confidence high. Recommendation: Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "k8s/ingress.yaml"
+                },
+                "region": {
+                  "startLine": 6,
+                  "snippet": {
+                    "text": "Ingress sample: nginx.ingress.kubernetes.io/ssl-protocols: TLSv1.1 TLSv1.2"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "779749fe00d7d416b8e04d56"
+          },
+          "properties": {
+            "algorithm": "TLS",
+            "confidence": "high",
+            "lifecycle": "new",
+            "pqc_status": "vulnerable",
+            "scope": "production",
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "CL-K8S-INGRESS-001",
+          "ruleIndex": 10,
+          "level": "note",
+          "message": {
+            "text": "Kubernetes Ingress TLS termination: TLS. Classical severity info, PQC status unknown, confidence high. Recommendation: Plan hybrid PQC key exchange on TLS 1.3 endpoints."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "k8s/ingress.yaml"
+                },
+                "region": {
+                  "startLine": 9,
+                  "snippet": {
+                    "text": "Ingress sample: TLS termination (secretName=sample-tls, hosts=1)"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "278bf63a7ef7bee2544aa965"
+          },
+          "properties": {
+            "algorithm": "TLS",
+            "confidence": "high",
+            "lifecycle": "new",
+            "pqc_status": "unknown",
+            "scope": "production",
+            "severity": "info"
+          }
+        },
+        {
+          "ruleId": "CL-GO-RSA-001",
+          "ruleIndex": 2,
+          "level": "note",
+          "message": {
+            "text": "RSA key generation (Go): RSA-3072. Classical severity info, PQC status vulnerable, confidence high. Recommendation: Determine the key's usage (signature vs. key establishment), then plan ML-DSA or ML-KEM migration accordingly."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go"
+                },
+                "region": {
+                  "startLine": 12,
+                  "snippet": {
+                    "text": "_, _ = rsa.GenerateKey(rand.Reader, keyBits)"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "24aa0fdd4fd5e636b5f75a41"
+          },
+          "properties": {
+            "algorithm": "RSA",
+            "confidence": "high",
+            "lifecycle": "new",
+            "pqc_status": "vulnerable",
+            "scope": "production",
+            "severity": "info"
+          }
+        },
+        {
+          "ruleId": "CL-GO-TLS-001",
+          "ruleIndex": 3,
+          "level": "error",
+          "message": {
+            "text": "TLS protocol version constant (Go): TLS (1.0, min). Classical severity high, PQC status vulnerable, confidence high. Recommendation: Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go"
+                },
+                "region": {
+                  "startLine": 13,
+                  "snippet": {
+                    "text": "_ = \u0026tls.Config{MinVersion: tls.VersionTLS10, InsecureSkipVerify: true}"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "b97db4985c87ff8e4a80b255"
+          },
+          "properties": {
+            "algorithm": "TLS",
+            "confidence": "high",
+            "lifecycle": "new",
+            "pqc_status": "vulnerable",
+            "scope": "production",
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "CL-GO-TLS-002",
+          "ruleIndex": 4,
+          "level": "error",
+          "message": {
+            "text": "TLS certificate verification disabled (Go): TLS. Classical severity high, PQC status not_applicable, confidence high. Recommendation: Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "main.go"
+                },
+                "region": {
+                  "startLine": 13,
+                  "snippet": {
+                    "text": "_ = \u0026tls.Config{MinVersion: tls.VersionTLS10, InsecureSkipVerify: true}"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "570a33b95e335570fcd48767"
+          },
+          "properties": {
+            "algorithm": "TLS",
+            "confidence": "high",
+            "lifecycle": "new",
+            "pqc_status": "not_applicable",
+            "scope": "production",
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "CL-JAVA-CIPHER-001",
+          "ruleIndex": 5,
+          "level": "error",
+          "message": {
+            "text": "Cipher transformation (Java): 3DES-168 (CBC). Classical severity high, PQC status not_applicable, confidence medium. Recommendation: Replace 3DES-168-CBC with an AEAD design (AES-256-GCM or ChaCha20-Poly1305)."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/main/java/com/example/Crypto.java"
+                },
+                "region": {
+                  "startLine": 8,
+                  "snippet": {
+                    "text": "Cipher legacy() throws Exception { return Cipher.getInstance(\"DESede/CBC/PKCS5Padding\"); }"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "78e5cc56f6c8f0a712ac062e"
+          },
+          "properties": {
+            "algorithm": "3DES",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "not_applicable",
+            "scope": "production",
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "CL-JAVA-CIPHER-001",
+          "ruleIndex": 5,
+          "level": "note",
+          "message": {
+            "text": "Cipher transformation (Java): AES (GCM). Classical severity info, PQC status resistant_candidate, confidence medium."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/main/java/com/example/Crypto.java"
+                },
+                "region": {
+                  "startLine": 9,
+                  "snippet": {
+                    "text": "Cipher modern() throws Exception { return Cipher.getInstance(\"AES/GCM/NoPadding\"); }"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "82c6dc75bdaf5e9656a95fff"
+          },
+          "properties": {
+            "algorithm": "AES",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "resistant_candidate",
+            "scope": "production",
+            "severity": "info"
+          }
+        },
+        {
+          "ruleId": "CL-JAVA-MD-001",
+          "ruleIndex": 6,
+          "level": "note",
+          "message": {
+            "text": "MessageDigest algorithm (Java): SHA-256. Classical severity info, PQC status resistant_candidate, confidence medium."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/main/java/com/example/Crypto.java"
+                },
+                "region": {
+                  "startLine": 10,
+                  "snippet": {
+                    "text": "byte[] label() throws Exception { return MessageDigest.getInstance(\"SHA-256\").digest(\"\u003cscript\u003ealert(1)\u003c/script\u003e\".getBytes()); }"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "57948509285b9fd176a8c92f"
+          },
+          "properties": {
+            "algorithm": "SHA-256",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "resistant_candidate",
+            "scope": "production",
+            "severity": "info"
+          }
+        },
+        {
+          "ruleId": "CL-PY-HASH-001",
+          "ruleIndex": 13,
+          "level": "note",
+          "message": {
+            "text": "Hash function (Python): MD5. Classical severity info, PQC status not_applicable, confidence medium. Recommendation: Replace MD5 with SHA-256/SHA-384 (or SHA-3) for security uses."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "tests/test_crypto.py"
+                },
+                "region": {
+                  "startLine": 5,
+                  "snippet": {
+                    "text": "assert hashlib.md5(b\"abc\").hexdigest()"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "c0d8167b9ca398e207847789"
+          },
+          "properties": {
+            "algorithm": "MD5",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "not_applicable",
+            "scope": "test",
+            "severity": "info"
+          }
+        },
+        {
+          "ruleId": "CL-GO-HASH-001",
+          "ruleIndex": 1,
+          "level": "note",
+          "message": {
+            "text": "MD5 hash (Go): MD5. Classical severity low, PQC status not_applicable, confidence high. Recommendation: Replace MD5 with SHA-256/SHA-384 (or SHA-3) for security uses."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "vendor/lib/md5.go"
+                },
+                "region": {
+                  "startLine": 5,
+                  "snippet": {
+                    "text": "func Sum(b []byte) [16]byte { return md5.Sum(b) }"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "d245f76771cfccd9a8ae2ffc"
+          },
+          "properties": {
+            "algorithm": "MD5",
+            "confidence": "high",
+            "lifecycle": "new",
+            "pqc_status": "not_applicable",
+            "scope": "vendor",
+            "severity": "low"
+          }
+        },
+        {
+          "ruleId": "CL-JS-TLS-001",
+          "ruleIndex": 9,
+          "level": "error",
+          "message": {
+            "text": "TLS certificate verification disabled (Node.js): TLS. Classical severity high, PQC status not_applicable, confidence medium. Recommendation: Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/agent.js"
+                },
+                "region": {
+                  "startLine": 3,
+                  "snippet": {
+                    "text": "const agent = new https.Agent({ rejectUnauthorized: false });"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "d2776a819c96ffbfa87816e3"
+          },
+          "properties": {
+            "algorithm": "TLS",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "not_applicable",
+            "scope": "production",
+            "severity": "high"
+          }
+        },
+        {
+          "ruleId": "CL-JS-CIPHER-001",
+          "ruleIndex": 7,
+          "level": "note",
+          "message": {
+            "text": "Symmetric cipher (Node.js): AES-256 (CBC). Classical severity low, PQC status resistant_candidate, confidence medium. Recommendation: Verify encrypt-then-MAC construction; consider AEAD for new code."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/agent.js"
+                },
+                "region": {
+                  "startLine": 4,
+                  "snippet": {
+                    "text": "const c = crypto.createCipheriv(\"aes-256-cbc\", key, iv);"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "80c3345903a03beb64691e46"
+          },
+          "properties": {
+            "algorithm": "AES",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "resistant_candidate",
+            "scope": "production",
+            "severity": "low"
+          }
+        },
+        {
+          "ruleId": "CL-JS-HMAC-001",
+          "ruleIndex": 8,
+          "level": "note",
+          "message": {
+            "text": "HMAC (Node.js): HMAC (SHA-256). Classical severity info, PQC status resistant_candidate, confidence medium."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/agent.js"
+                },
+                "region": {
+                  "startLine": 5,
+                  "snippet": {
+                    "text": "const mac = crypto.createHmac(\"sha256\", key);"
+                  }
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "ciphersight/v1": "022ca47a5a0e9dc19ff4fa2b"
+          },
+          "properties": {
+            "algorithm": "HMAC",
+            "confidence": "medium",
+            "lifecycle": "new",
+            "pqc_status": "resistant_candidate",
+            "scope": "production",
+            "severity": "info"
+          }
+        }
+      ],
+      "properties": {
+        "commit": "",
+        "rulepack_version": "2026.12.1"
+      }
+    }
+  ]
+}

@@ -1,0 +1,513 @@
+# C/C++ rules: OpenSSL/BoringSSL/LibreSSL, mbedTLS, wolfSSL, Crypto++, liboqs, GmSSL, blst/mcl, libcurl.
+# Constant key sizes defined with #define or const are resolved within the same file.
+rules:
+  - id: CL-C-CIPHER-001
+    title: Symmetric cipher (C/C++)
+    description: OpenSSL EVP cipher constructors and fetch names, mbedTLS/wolfSSL/Crypto++ cipher APIs.
+    category: symmetric
+    languages: [c]
+    matcher:
+      type: regex
+      patterns:
+        - '\bEVP_(?P<alg>des_ede3_cbc|des_ede3_ecb|des_ede3|des_ede_cbc|des_cbc|des_ecb|rc4|rc2_cbc|bf_cbc|bf_ecb|aes_(?:128|192|256)_(?:ecb|cbc|ctr|gcm|ccm|cfb|ofb|xts|ocb)|chacha20_poly1305|chacha20|sm4_\w+|camellia_\w+)\s*\('
+        - '\bEVP_CIPHER_fetch\s*\([^,]*,\s*"(?P<alg>[^"]+)"'
+        - '\bmbedtls_(?P<alg>des3|des|arc4|blowfish)_(?:setkey\w*|crypt\w*|init)\s*\('
+        - '\bwc_(?P<alg>Des3|Des|Arc4)_?(?:SetKey|Process|CbcEncrypt|CbcDecrypt)\w*\s*\('
+        - '\bCryptoPP::(?P<alg>DES_EDE3|DES_EDE2|DES|Blowfish|ARC4|RC2)\b'
+    algorithm: "${alg}"
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use AES-256-GCM or ChaCha20-Poly1305.
+    references: [nist-sp-800-131a-r2, nist-sp-800-38a, owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: legacy.c
+          content: |
+            const EVP_CIPHER *c = EVP_des_ede3_cbc();
+          expect_algorithm: 3DES
+          expect_severity: high
+        - file: gcm.cpp
+          content: |
+            EVP_EncryptInit_ex(ctx, EVP_aes_256_gcm(), NULL, key, iv);
+          expect_algorithm: AES
+          expect_parameter: GCM
+          expect_severity: info
+        - file: ecb.c
+          content: |
+            EVP_CIPHER *c = EVP_CIPHER_fetch(NULL, "AES-128-ECB", NULL);
+          expect_parameter: ECB
+          expect_severity: high
+      negative:
+        - file: x.c
+          content: |
+            /* EVP_des_cbc() no longer used */
+            int main(void) { return 0; }
+
+  - id: CL-C-HASH-001
+    title: Hash function (C/C++)
+    description: OpenSSL EVP digests and legacy MD5/SHA1 functions, mbedTLS, wolfSSL and Crypto++ hashes.
+    category: hash
+    languages: [c]
+    matcher:
+      type: regex
+      patterns:
+        - '\bEVP_(?P<alg>md5|md4|sha1|sha224|sha256|sha384|sha512|sha3_256|sha3_384|sha3_512|sm3|ripemd160)\s*\('
+        - '\b(?P<alg>MD5|MD4|SHA1|SHA256|SHA512)_(?:Init|Update|Final)\s*\('
+        - '\b(?P<alg>MD5|SHA1)\s*\(\s*\(?\s*(?:const\s+)?(?:unsigned\s+char\s*\*\s*\)\s*)?\w'
+        - '\bEVP_MD_fetch\s*\([^,]*,\s*"(?P<alg>[^"]+)"'
+        - '\bmbedtls_(?P<alg>md5|sha1|sha256|sha512)(?:_ret|_starts\w*|_update\w*|_finish\w*)?\s*\('
+        - '\bwc_(?P<alg>Md5|Sha|Sha256|Sha512)(?:Update|Final|Hash)\s*\('
+        - '\bCryptoPP::(?:Weak1?::)?(?P<alg>MD5|MD4|SHA1|SHA256|SHA512)\b'
+    algorithm: "${alg}"
+    operation: hash
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use SHA-256 or stronger for security; a password KDF for passwords.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: sig.c
+          content: |
+            int sign_token(const unsigned char *token, size_t n) {
+                EVP_DigestInit_ex(ctx, EVP_sha1(), NULL);
+            }
+          expect_algorithm: SHA-1
+          expect_severity: high
+        - file: legacy.c
+          content: |
+            MD5_Init(&ctx); /* cache key */
+          expect_algorithm: MD5
+          expect_severity: low
+      negative:
+        - file: ok.c
+          content: |
+            int md5_count = 0;
+            const char *name = "SHA1"; /* SHA1_Init in comment */
+
+  - id: CL-C-RSA-001
+    title: RSA key generation (C/C++)
+    description: OpenSSL (legacy and EVP), mbedTLS, wolfSSL and Crypto++ RSA key generation with key size.
+    category: asymmetric
+    languages: [c]
+    matcher:
+      type: regex
+      patterns:
+        - 'RSA_generate_key_ex\s*\(\s*[^,]+,\s*(?P<bits>\w+)'
+        - 'RSA_generate_key\s*\(\s*(?P<bits>\w+)'
+        - 'EVP_PKEY_CTX_set_rsa_keygen_bits\s*\(\s*[^,]+,\s*(?P<bits>\w+)'
+        - 'EVP_RSA_gen\s*\(\s*(?P<bits>\w+)'
+        - 'mbedtls_rsa_gen_key\s*\([^;]*?,\s*(?P<bits>\d{3,5})\s*,'
+        - 'wc_MakeRsaKey\s*\(\s*[^,]+,\s*(?P<bits>\w+)'
+        - 'InvertibleRSAFunction[^;]*?(?:Initialize|GenerateRandomWithKeySize)\s*\(\s*[^,]+,\s*(?P<bits>\d+)'
+    algorithm: RSA
+    key_bits: "${bits}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use >= 3072-bit keys for new deployments and plan ML-KEM/ML-DSA by usage.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: k.c
+          content: |
+            #define KEY_BITS 1024
+            RSA_generate_key_ex(rsa, KEY_BITS, e, NULL);
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: k3.c
+          content: |
+            EVP_PKEY *k = EVP_RSA_gen(3072);
+          expect_severity: info
+      negative:
+        - file: k.c
+          content: |
+            RSA *rsa = PEM_read_RSAPrivateKey(fp, NULL, NULL, NULL);
+
+  - id: CL-C-EC-001
+    title: Elliptic curve selection (C/C++)
+    description: OpenSSL NIDs/curve names, mbedTLS ECP group IDs and wolfSSL curve IDs. P-256 and secp256k1 are kept apart.
+    category: asymmetric
+    languages: [c]
+    matcher:
+      type: regex
+      patterns:
+        - '\bEC_(?:KEY_new|GROUP_new)_by_curve_name\s*\(\s*(?P<curve>NID_\w+)'
+        - 'EVP_PKEY_CTX_set_ec_paramgen_curve_nid\s*\(\s*[^,]+,\s*(?P<curve>NID_\w+)'
+        - '\bEVP_EC_gen\s*\(\s*"(?P<curve>[^"]+)"'
+        - '\bmbedtls_ecp_group_load\s*\([^,]+,\s*MBEDTLS_ECP_DP_(?P<curve>\w+)'
+        - '\bwc_ecc_make_key_ex\s*\([^,]+,[^,]+,[^,]+,\s*ECC_(?P<curve>\w+)'
+    algorithm: EC
+    curve: "${curve}"
+    algorithm_only: true
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Plan ML-DSA (signatures) or hybrid ML-KEM (key agreement) by usage.
+    references: [nist-sp-800-186, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: ec.c
+          content: |
+            EC_KEY *k = EC_KEY_new_by_curve_name(NID_X9_62_prime256v1);
+          expect_parameter: P-256
+          expect_pqc: vulnerable
+        - file: k1.c
+          content: |
+            EC_KEY *k = EC_KEY_new_by_curve_name(NID_secp256k1);
+          expect_parameter: secp256k1
+        - file: bp.c
+          content: |
+            mbedtls_ecp_group_load(&grp, MBEDTLS_ECP_DP_BP256R1);
+          expect_parameter: brainpoolP256r1
+      negative:
+        - file: ec.c
+          content: |
+            EC_KEY *k = d2i_ECPrivateKey(NULL, &p, len);
+
+  - id: CL-C-PKEY-001
+    title: EVP_PKEY algorithm types (C/C++)
+    description: OpenSSL key types (Ed25519/Ed448/X25519/X448/SM2/DSA/DH/RSA-PSS, ML-KEM/ML-DSA in OpenSSL 3.5) and named key generation.
+    category: asymmetric
+    languages: [c]
+    matcher:
+      type: regex
+      patterns:
+        - '\bEVP_PKEY_(?P<alg>ED25519|ED448|X25519|X448|SM2|DSA|DH)\b'
+        - '\bEVP_PKEY_CTX_new_from_name\s*\([^,]*,\s*"(?P<alg>[^"]+)"'
+        - '\bEVP_PKEY_Q_keygen\s*\([^,]*,[^,]*,\s*"(?P<alg>[^"]+)"(?:\s*,\s*(?:\(size_t\)\s*)?(?P<bits>\d+))?'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Inventory; plan PQC migration by usage.
+    references: [nist-ir-8547, nist-fips-203, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: ed.c
+          content: |
+            EVP_PKEY_CTX *c = EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519, NULL);
+          expect_algorithm: Ed25519
+          expect_pqc: vulnerable
+        - file: mlkem.c
+          content: |
+            EVP_PKEY *k = EVP_PKEY_Q_keygen(NULL, NULL, "ML-KEM-768");
+          expect_algorithm: ML-KEM
+          expect_pqc: resistant_candidate
+      negative:
+        - file: x.c
+          content: |
+            EVP_PKEY *k = PEM_read_PrivateKey(fp, NULL, NULL, NULL);
+
+  - id: CL-C-SIG-001
+    title: ECDSA/ECDH/EdDSA operations (C/C++)
+    description: Signature and key-agreement calls in OpenSSL, mbedTLS and wolfSSL.
+    category: asymmetric
+    languages: [c]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>ECDSA)_(?:do_)?sign(?:_ex)?\s*\('
+        - '\b(?P<alg>ECDH)_compute_key\s*\('
+        - '\bmbedtls_(?P<alg>ecdsa|ecdh)_(?:write_signature|sign|genkey|calc_secret|compute_shared|make_params)\w*\s*\('
+        - '\bwc_(?P<alg>ed25519|ed448|curve25519|curve448)_(?:make_key|sign_msg|shared_secret)\w*\s*\('
+        - '\bCryptoPP::(?P<alg>ECDSA|ECDH|ECMQV|ed25519|x25519)\b'
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Plan ML-DSA (signatures) or hybrid ML-KEM (key agreement).
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: s.c
+          content: |
+            ECDSA_SIG *sig = ECDSA_do_sign(dgst, len, key);
+          expect_algorithm: ECDSA
+          expect_severity: info
+        - file: w.c
+          content: |
+            wc_curve25519_make_key(&rng, 32, &key);
+          expect_algorithm: X25519
+        - file: m.cpp
+          content: |
+            CryptoPP::ECMQV<CryptoPP::ECP>::Domain mqv(CryptoPP::ASN1::secp256r1());
+          expect_algorithm: ECMQV
+      negative:
+        - file: s.c
+          content: |
+            int ecdsa_enabled = 1;
+
+  - id: CL-C-DHDSA-001
+    title: DH / DSA parameters (C/C++)
+    description: Finite-field DH and DSA parameter generation with size.
+    category: asymmetric
+    languages: [c]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>DH|DSA)_generate_parameters(?:_ex)?\s*\(\s*(?:\w+\s*,\s*)?(?P<bits>\d+)'
+        - 'EVP_PKEY_CTX_set_(?P<alg>dh|dsa)_paramgen_(?:prime_len|bits)\s*\(\s*[^,]+,\s*(?P<bits>\d+)'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use ECDHE/X25519 (or hybrid ML-KEM) instead of FFDH; replace DSA.
+    references: [nist-sp-800-131a-r2, nist-fips-186-5]
+    version: 1
+    tests:
+      positive:
+        - file: dh.c
+          content: |
+            DH_generate_parameters_ex(dh, 1024, DH_GENERATOR_2, NULL);
+          expect_algorithm: DH
+          expect_severity: high
+      negative:
+        - file: dh.c
+          content: |
+            DH *dh = DH_get_2048_256();
+
+  - id: CL-C-TLS-001
+    title: TLS protocol version (C/C++)
+    description: Minimum protocol settings and legacy method constructors in OpenSSL, mbedTLS and wolfSSL.
+    category: protocol
+    languages: [c]
+    matcher:
+      type: regex
+      patterns:
+        - 'SSL_CTX_set_min_proto_version\s*\(\s*[^,]+,\s*(?P<version>\w+)\s*\)'
+        - '\b(?:wolf)?(?P<version>SSLv2|SSLv3|TLSv1|TLSv1_1|TLSv1_2)_(?:client_|server_)?method\s*\('
+        - 'mbedtls_ssl_conf_min_tls_version\s*\([^,]+,\s*MBEDTLS_SSL_VERSION_(?P<version>TLS1_\d)'
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use TLS_method() with a minimum of TLS1_2_VERSION (prefer TLS 1.3).
+    references: [rfc-8996, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: t.c
+          content: |
+            SSL_CTX_set_min_proto_version(ctx, TLS1_VERSION);
+          expect_severity: high
+        - file: t2.c
+          content: |
+            SSL_CTX *ctx = SSL_CTX_new(TLSv1_1_client_method());
+          expect_severity: high
+      negative:
+        - file: t.c
+          content: |
+            SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
+
+  - id: CL-C-CIPHERS-001
+    title: TLS cipher list (C/C++)
+    description: SSL_CTX_set_cipher_list strings checked for weak suites.
+    category: protocol
+    languages: [c]
+    matcher:
+      type: regex
+      patterns: ['(?:wolf)?SSL_CTX_set_cipher_list\s*\(\s*[^,]+,\s*"(?P<ciphers>[^"]+)"']
+    algorithm: TLS
+    operation: protocol
+    severity: auto
+    pqc_status: unknown
+    confidence: medium
+    remediation: Use AEAD-only cipher suites.
+    references: [rfc-7465, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: c.c
+          content: |
+            SSL_CTX_set_cipher_list(ctx, "ALL:RC4-SHA:EXP-RC4-MD5");
+          expect_severity: critical
+      negative:
+        - file: c.c
+          content: |
+            SSL_CTX_set_ciphersuites(ctx, "TLS_AES_256_GCM_SHA384");
+
+  - id: CL-C-GROUPS-001
+    title: TLS key-exchange groups (C/C++)
+    description: SSL_CTX_set1_groups_list / curves list — hybrid ML-KEM groups vs classical groups.
+    category: protocol
+    languages: [c]
+    matcher:
+      type: regex
+      patterns: ['SSL_(?:CTX_)?set1_(?:groups|curves)_list\s*\(\s*[^,]+,\s*"(?P<groups>[^"]+)"']
+    algorithm: TLS
+    operation: key_exchange
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Prefer X25519MLKEM768 first where the TLS stack supports it.
+    references: [ietf-tls-hybrid-mlkem, nist-fips-203]
+    version: 1
+    tests:
+      positive:
+        - file: g.c
+          content: |
+            SSL_CTX_set1_groups_list(ctx, "X25519MLKEM768:X25519:P-256");
+          expect_pqc: resistant_candidate
+        - file: g2.c
+          content: |
+            SSL_CTX_set1_groups_list(ctx, "X25519:P-256");
+          expect_pqc: vulnerable
+      negative:
+        - file: g.c
+          content: |
+            SSL_CTX_set_options(ctx, SSL_OP_NO_TICKET);
+
+  - id: CL-C-VERIFY-001
+    title: Certificate verification disabled (C/C++)
+    description: SSL_VERIFY_NONE, MBEDTLS_SSL_VERIFY_NONE and libcurl CURLOPT_SSL_VERIFYPEER/HOST 0.
+    category: protocol
+    languages: [c, php]
+    matcher:
+      type: regex
+      patterns:
+        - '(?:wolf)?SSL_(?:CTX_)?set_verify\s*\(\s*[^,]+,\s*(?:WOLF)?SSL_VERIFY_NONE'
+        - 'CURLOPT_SSL_VERIFY(?:PEER|HOST)\s*,\s*(?:0L?|false|FALSE)\b'
+        - 'mbedtls_ssl_conf_authmode\s*\([^,]+,\s*MBEDTLS_SSL_VERIFY_NONE'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Enable peer and hostname verification; configure the CA bundle.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: v.c
+          content: |
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 0L);
+          expect_severity: high
+      negative:
+        - file: v.c
+          content: |
+            curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+
+  - id: CL-C-ECIES-001
+    title: ECIES (C/C++)
+    description: wolfSSL wc_ecc_encrypt and Crypto++ ECIES.
+    category: asymmetric
+    languages: [c]
+    matcher:
+      type: regex
+      patterns:
+        - '\bwc_ecc_(?:encrypt|decrypt)\s*\('
+        - '\bCryptoPP::ECIES\b|\bECIES<'
+    algorithm: ECIES
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Evaluate ML-KEM (or hybrid KEM) + AEAD for key transport.
+    references: [nist-ir-8547, nist-fips-203]
+    version: 1
+    tests:
+      positive:
+        - file: e.cpp
+          content: |
+            CryptoPP::ECIES<CryptoPP::ECP>::Encryptor enc(priv);
+          expect_algorithm: ECIES
+          expect_pqc: vulnerable
+      negative:
+        - file: e.c
+          content: |
+            wc_ecc_sign_hash(hash, len, sig, &siglen, &rng, &key);
+
+  - id: CL-C-NATIONAL-001
+    title: SM2 / GOST / BLS / BN254 libraries (C/C++)
+    description: GmSSL/OpenSSL SM2, GOST engine NIDs, blst and mcl (BLS12-381 / BN254) pairing libraries.
+    category: asymmetric
+    languages: [c]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>sm2)_(?:sign|verify|encrypt|decrypt|key_generate|do_sign)\w*\s*\('
+        - '\bNID_id_(?P<alg>GostR3410_2012_(?:256|512)|GostR3410_2001)\b'
+        - '\b(?P<alg>blst)_(?:sign|verify|keygen|core_verify)\w*\s*\('
+        - '\bmclBn_init\s*\(\s*(?P<alg>MCL_BLS12_381|MCL_BN254|MCL_BN_SNARK1)'
+    algorithm: "${alg}"
+    operation: signature
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Inventory national/pairing-based algorithms; plan PQC migration and check jurisdiction requirements.
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: b.c
+          content: |
+            blst_sign_pk_in_g1(&sig, &hash, &sk);
+          expect_algorithm: BLS12-381
+          expect_pqc: vulnerable
+        - file: m.cpp
+          content: |
+            mclBn_init(MCL_BN254, MCLBN_COMPILED_TIME_VAR);
+          expect_algorithm: BN254
+          expect_severity: medium
+        - file: s.c
+          content: |
+            sm2_sign(&key, dgst, sig, &siglen);
+          expect_algorithm: SM2
+      negative:
+        - file: x.c
+          content: |
+            int blast_radius = 3;
+
+  - id: CL-C-PQC-001
+    title: liboqs post-quantum algorithms (C/C++)
+    description: OQS_KEM_new / OQS_SIG_new algorithm identifiers, including legacy Kyber/Dilithium names.
+    category: pqc
+    languages: [c]
+    matcher:
+      type: regex
+      patterns:
+        - 'OQS_(?:KEM|SIG)_new\s*\(\s*OQS_(?:KEM|SIG)_alg_(?P<alg>\w+)'
+        - 'OQS_(?:KEM|SIG)_new\s*\(\s*"(?P<alg>[^"]+)"'
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use final-standard names (ML-KEM / ML-DSA) and a liboqs release implementing FIPS 203/204.
+    references: [nist-fips-203, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: q.c
+          content: |
+            OQS_KEM *kem = OQS_KEM_new(OQS_KEM_alg_kyber_768);
+          expect_algorithm: ML-KEM
+          expect_severity: low
+        - file: q2.c
+          content: |
+            OQS_SIG *s = OQS_SIG_new(OQS_SIG_alg_ml_dsa_65);
+          expect_algorithm: ML-DSA
+          expect_severity: info
+      negative:
+        - file: q.c
+          content: |
+            OQS_init();

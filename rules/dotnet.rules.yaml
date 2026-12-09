@@ -1,0 +1,492 @@
+# .NET (C#, VB.NET, F#) rules: System.Security.Cryptography, SslStream/HttpClient, Rfc2898DeriveBytes, .NET 10 PQC.
+# BouncyCastle for .NET is covered by crosslang.rules.yaml (CL-BC-001).
+rules:
+  - id: CL-NET-HASH-001
+    title: Hash function (.NET)
+    description: MD5/SHA-1/SHA-2/SHA-3 factories and one-shot HashData. Purpose (security vs checksum) inferred from context.
+    category: hash
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>MD5|SHA1|SHA256|SHA384|SHA512|SHA3_256|SHA3_384|SHA3_512)(?:CryptoServiceProvider|Managed|Cng)?\.(?:Create|HashData|TryHashData)\s*\('
+        - '\bnew\s+(?P<alg>MD5|SHA1|SHA256|SHA384|SHA512)(?:CryptoServiceProvider|Managed|Cng)\s*\('
+    algorithm: "${alg}"
+    operation: hash
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use SHA256.HashData for integrity; use a password KDF for passwords.
+    references: [nist-sp-800-131a-r2, owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: Auth.cs
+          content: |
+            public static string HashPassword(string password) {
+                using var md5 = MD5.Create();
+                return Convert.ToHexString(md5.ComputeHash(Encoding.UTF8.GetBytes(password)));
+            }
+          expect_algorithm: MD5
+          expect_severity: high
+        - file: Etag.cs
+          content: |
+            var etag = Convert.ToHexString(SHA256.HashData(body));
+          expect_algorithm: SHA-256
+          expect_severity: info
+      negative:
+        - file: A.cs
+          content: |
+            // MD5.Create() was removed in v2
+            var h = Hash.Of(data);
+
+  - id: CL-NET-HMAC-001
+    title: HMAC (.NET)
+    description: HMACMD5/HMACSHA1/HMACSHA256 classes and HashData helpers.
+    category: mac
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns: ['\b(?:new\s+)?HMAC(?P<hash>MD5|SHA1|SHA256|SHA384|SHA512|SHA3_256)(?:\.HashData)?\s*\(']
+    algorithm: "HMAC-${hash}"
+    operation: mac
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use HMACSHA256 or stronger.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: M.cs
+          content: |
+            using var mac = new HMACMD5(key);
+          expect_algorithm: HMAC
+          expect_severity: medium
+      negative:
+        - file: M.cs
+          content: |
+            var settings = new HmacSettings();
+
+  - id: CL-NET-CIPHER-001
+    title: Symmetric cipher (.NET)
+    description: DES/TripleDES/RC2/Rijndael/Aes factories. Mode from `.Mode = CipherMode.X` in the same file, otherwise the documented default (CBC).
+    category: symmetric
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>TripleDES|DES|RC2|Rijndael|Aes)(?:CryptoServiceProvider|Managed|Cng)?\.Create\s*\('
+        - '\bnew\s+(?P<alg>TripleDES|DES|RC2|Rijndael|Aes)(?:CryptoServiceProvider|Managed|Cng)\s*\('
+    algorithm: "${alg}"
+    mode: "${mode}"
+    resolve:
+      mode: '\.Mode\s*=\s*CipherMode\.(\w+)'
+    defaults:
+      mode: CBC
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use AesGcm or ChaCha20Poly1305.
+    references: [nist-sp-800-131a-r2, nist-sp-800-38a, owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: Legacy.cs
+          content: |
+            using var des = TripleDES.Create();
+          expect_algorithm: 3DES
+          expect_severity: high
+        - file: Ecb.cs
+          content: |
+            using var aes = Aes.Create();
+            aes.Mode = CipherMode.ECB;
+          expect_algorithm: AES
+          expect_parameter: ECB
+          expect_severity: high
+      negative:
+        - file: G.cs
+          content: |
+            using var gcm = new AesGcm(key, 16);
+
+  - id: CL-NET-AEAD-001
+    title: AEAD cipher (.NET)
+    description: AesGcm, AesCcm and ChaCha20Poly1305 (inventory).
+    category: symmetric
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns: ['\bnew\s+(?P<alg>AesGcm|AesCcm|ChaCha20Poly1305)\s*\(']
+    algorithm: "${alg}"
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: No action; ensure unique nonces per key.
+    references: [nist-sp-800-38a]
+    version: 1
+    tests:
+      positive:
+        - file: G.cs
+          content: |
+            using var gcm = new AesGcm(key, 16);
+          expect_parameter: GCM
+          expect_severity: info
+      negative:
+        - file: G.cs
+          content: |
+            using var aes = Aes.Create();
+
+  - id: CL-NET-RSA-001
+    title: RSA key (.NET)
+    description: RSA.Create(bits), RSACryptoServiceProvider(bits) and KeySize assignments; the parameterless RSACryptoServiceProvider uses 1024 bits.
+    category: asymmetric
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns:
+        - '\bRSA\.Create\s*\(\s*(?P<bits>\w+)\s*\)'
+        - '\bnew\s+RSACryptoServiceProvider\s*\(\s*(?P<bits>\w+)\s*\)'
+        - '\bnew\s+RSACng\s*\(\s*(?P<bits>\w+)\s*\)'
+    algorithm: RSA
+    key_bits: "${bits}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use >= 3072-bit RSA for new keys and plan ML-KEM/ML-DSA by usage.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: K.cs
+          content: |
+            using var rsa = RSA.Create(1024);
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: K2.cs
+          content: |
+            const int KeyBits = 3072;
+            using var rsa = RSA.Create(KeyBits);
+          expect_key_bits: 3072
+          expect_severity: info
+      negative:
+        - file: K.cs
+          content: |
+            var rsa = LoadKeyFromVault();
+
+  - id: CL-NET-RSA-002
+    title: RSACryptoServiceProvider default key size (.NET)
+    description: The parameterless RSACryptoServiceProvider constructor generates 1024-bit keys unless KeySize is set.
+    category: asymmetric
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns: ['\bnew\s+RSACryptoServiceProvider\s*\(\s*\)']
+    algorithm: RSA
+    key_bits: "${bits}"
+    resolve:
+      bits: '\.KeySize\s*=\s*(\d+)'
+    defaults:
+      bits: "1024"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use RSA.Create(3072) (or larger) instead of the parameterless legacy provider.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: Old.cs
+          content: |
+            var rsa = new RSACryptoServiceProvider();
+          expect_key_bits: 1024
+          expect_severity: high
+      negative:
+        - file: Old.cs
+          content: |
+            var rsa = new RSACryptoServiceProvider(4096);
+
+  - id: CL-NET-RSAPAD-001
+    title: RSA PKCS#1 v1.5 encryption padding (.NET)
+    description: RSAEncryptionPadding.Pkcs1 is exposed to padding-oracle attacks; prefer OAEP.
+    category: asymmetric
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns: ['RSAEncryptionPadding\.Pkcs1\b']
+    algorithm: RSA/ECB/PKCS1Padding
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use RSAEncryptionPadding.OaepSHA256; plan ML-KEM-based key establishment.
+    references: [nist-sp-800-131a-r3-ipd, nist-fips-203]
+    version: 1
+    tests:
+      positive:
+        - file: E.cs
+          content: |
+            var ct = rsa.Encrypt(data, RSAEncryptionPadding.Pkcs1);
+          expect_algorithm: RSA
+          expect_severity: medium
+      negative:
+        - file: E.cs
+          content: |
+            var ct = rsa.Encrypt(data, RSAEncryptionPadding.OaepSHA256);
+
+  - id: CL-NET-EC-001
+    title: Elliptic-curve keys (.NET)
+    description: ECDsa/ECDiffieHellman factories and ECCurve named curves (nistP256, brainpoolP256r1, ...).
+    category: asymmetric
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>ECDsa|ECDiffieHellman)(?:Cng|OpenSsl)?\.Create\s*\(\s*ECCurve\.(?:NamedCurves\.|CreateFromFriendlyName\s*\(\s*")(?P<curve>\w+)'
+        - '\bnew\s+(?P<alg>ECDsa|ECDiffieHellman)Cng\s*\(\s*(?P<bits>\d+)\s*\)'
+        - '\b(?P<alg>ECDsa|ECDiffieHellman)(?:Cng|OpenSsl)?\.Create\s*\('
+        - 'ECCurve\.(?:NamedCurves\.|CreateFromFriendlyName\s*\(\s*")(?P<curve>\w+)'
+    algorithm: "${alg}"
+    curve: "${curve}"
+    key_bits: "${bits}"
+    defaults:
+      alg: EC
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Plan ML-DSA (signatures) or hybrid ML-KEM (key agreement) by usage.
+    references: [nist-sp-800-186, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: Ec.cs
+          content: |
+            using var ecdsa = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+          expect_algorithm: ECDSA
+          expect_parameter: P-384
+          expect_pqc: vulnerable
+        - file: Bp.cs
+          content: |
+            var curve = ECCurve.NamedCurves.brainpoolP256r1;
+          expect_parameter: brainpoolP256r1
+      negative:
+        - file: N.cs
+          content: |
+            var curve = default(ECCurve);
+
+  - id: CL-NET-DSA-001
+    title: DSA (.NET)
+    description: DSA.Create / DSACryptoServiceProvider (DSA is no longer approved for signature generation).
+    category: asymmetric
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns:
+        - '\bDSA\.Create\s*\(\s*(?P<bits>\d+)?'
+        - '\bnew\s+DSACryptoServiceProvider\s*\(\s*(?P<bits>\d+)?'
+    algorithm: DSA
+    key_bits: "${bits}"
+    operation: signature
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Replace DSA with ECDSA/Ed25519 now and evaluate ML-DSA.
+    references: [nist-fips-186-5]
+    version: 1
+    tests:
+      positive:
+        - file: D.cs
+          content: |
+            using var dsa = DSA.Create(1024);
+          expect_severity: high
+      negative:
+        - file: D.cs
+          content: |
+            var data = DataSource.Create();
+
+  - id: CL-NET-TLS-001
+    title: Explicit TLS/SSL protocol (.NET)
+    description: SslProtocols / SecurityProtocolType values (Ssl3, Tls11, Tls12, Tls13).
+    category: protocol
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns: ['\b(?:SslProtocols|SecurityProtocolType)\.(?P<version>Ssl2|Ssl3|Tls11|Tls12|Tls13)\b']
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Let the OS choose (SslProtocols.None) or require Tls12 | Tls13.
+    references: [rfc-8996, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: T.cs
+          content: |
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls11;
+          expect_severity: high
+      negative:
+        - file: T.cs
+          content: |
+            var opts = new SslClientAuthenticationOptions();
+
+  - id: CL-NET-TLS-002
+    title: TLS 1.0 enum (.NET)
+    description: SslProtocols.Tls / SecurityProtocolType.Tls denote TLS 1.0.
+    category: protocol
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns: ['\b(?:SslProtocols|SecurityProtocolType)\.Tls\b']
+    algorithm: TLSv1
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Remove TLS 1.0.
+    references: [rfc-8996]
+    version: 1
+    tests:
+      positive:
+        - file: T.cs
+          content: |
+            options.EnabledSslProtocols = SslProtocols.Tls | SslProtocols.Tls12;
+          expect_severity: high
+      negative:
+        - file: T.cs
+          content: |
+            options.EnabledSslProtocols = SslProtocols.Tls13;
+
+  - id: CL-NET-VERIFY-001
+    title: Certificate validation bypass (.NET)
+    description: Validation callbacks that always return true or DangerousAcceptAnyServerCertificateValidator.
+    category: protocol
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns:
+        - 'ServerCertificate(?:Custom)?ValidationCallback\s*[+]?=\s*(?:\([^)]*\)|\w+)\s*=>\s*true'
+        - 'HttpClientHandler\.DangerousAcceptAnyServerCertificateValidator'
+        - 'RemoteCertificateValidationCallback\s*\(\s*(?:delegate\s*)?\([^)]*\)\s*(?:=>|\{\s*return)\s*true'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Remove the bypass; trust private CAs via a custom chain policy instead.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: H.cs
+          content: |
+            handler.ServerCertificateCustomValidationCallback = (msg, cert, chain, errors) => true;
+          expect_severity: high
+      negative:
+        - file: H.cs
+          content: |
+            handler.ServerCertificateCustomValidationCallback = (msg, cert, chain, errors) => errors == SslPolicyErrors.None;
+
+  - id: CL-NET-PWD-001
+    title: PBKDF2 (.NET Rfc2898DeriveBytes)
+    description: Iterations and HMAC hash; when omitted .NET uses 1000 iterations and HMAC-SHA1.
+    category: password
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns:
+        - 'Rfc2898DeriveBytes\.Pbkdf2\s*\([^;]*?,\s*(?P<iter>[\w.]+)\s*,\s*HashAlgorithmName\.(?P<hash>\w+)'
+        - 'new\s+Rfc2898DeriveBytes\s*\([^;]*?,\s*(?P<iter>[\w.]+)\s*,\s*HashAlgorithmName\.(?P<hash>\w+)'
+        - 'new\s+Rfc2898DeriveBytes\s*\(\s*[^,;]+,\s*[^,;]+,\s*(?P<iter>[\w.]+)\s*\)'
+        - 'new\s+Rfc2898DeriveBytes\s*\(\s*[^,;]+,\s*[^,;)]+\)'
+    algorithm: "PBKDF2-${hash}"
+    iterations: "${iter}"
+    defaults:
+      hash: SHA1
+      iter: "1000"
+    operation: password_hashing
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use Rfc2898DeriveBytes.Pbkdf2 with SHA256 and >= 600000 iterations, or Argon2id.
+    references: [owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: P.cs
+          content: |
+            var kdf = new Rfc2898DeriveBytes(password, salt, 10000);
+          expect_parameter: SHA-1
+          expect_severity: medium
+        - file: P2.cs
+          content: |
+            var key = Rfc2898DeriveBytes.Pbkdf2(password, salt, 600000, HashAlgorithmName.SHA256, 32);
+          expect_severity: info
+      negative:
+        - file: P.cs
+          content: |
+            var key = Argon2.Hash(password);
+
+  - id: CL-NET-PWD-002
+    title: bcrypt / Argon2 (.NET)
+    description: BCrypt.Net and Konscious Argon2 password hashing (inventory).
+    category: password
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>BCrypt)\.(?:Net\.BCrypt\.)?(?:Enhanced)?HashPassword\s*\('
+        - '\bnew\s+(?P<alg>Argon2id|Argon2i|Argon2d)\s*\('
+    algorithm: "${alg}"
+    operation: password_hashing
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Keep cost parameters at or above OWASP guidance.
+    references: [owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: B.cs
+          content: |
+            var h = BCrypt.Net.BCrypt.HashPassword(pw, 12);
+          expect_algorithm: bcrypt
+      negative:
+        - file: B.cs
+          content: |
+            var ok = Verify(pw);
+
+  - id: CL-NET-PQC-001
+    title: ML-KEM / ML-DSA / SLH-DSA (.NET)
+    description: System.Security.Cryptography MLKem, MLDsa and SlhDsa (applies to this primitive only).
+    category: pqc
+    languages: [dotnet]
+    matcher:
+      type: regex
+      patterns: ['\b(?:MLKem|MLDsa|SlhDsa)\.(?:GenerateKey|Import\w*)\s*\(\s*(?:MLKemAlgorithm|MLDsaAlgorithm|SlhDsaAlgorithm)\.(?P<alg>\w+)']
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: No action; confirm parameter set against policy and plan hybrid deployment where interoperability requires it.
+    references: [nist-fips-203, nist-fips-204, nist-fips-205]
+    version: 1
+    tests:
+      positive:
+        - file: Pq.cs
+          content: |
+            using var kem = MLKem.GenerateKey(MLKemAlgorithm.MLKem768);
+          expect_algorithm: ML-KEM
+          expect_parameter: ML-KEM-768
+          expect_pqc: resistant_candidate
+      negative:
+        - file: Pq.cs
+          content: |
+            var alg = KemAlgorithm.Default;

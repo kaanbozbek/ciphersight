@@ -1,0 +1,509 @@
+# Configuration rules: nginx, HAProxy, OpenSSL config, Spring/Tomcat, Terraform, generic YAML/JSON keys.
+rules:
+  - id: CL-CONF-TLS-001
+    title: Allowed TLS protocol list (server config)
+    description: nginx ssl_protocols, Spring server.ssl.enabled-protocols and Tomcat sslEnabledProtocols. The lowest allowed version drives severity; min vs. allowed set is reported.
+    category: protocol
+    languages: [nginx, config, properties, yaml, xml]
+    matcher:
+      type: regex
+      patterns:
+        - '\bssl_protocols\s+(?P<protocols>[^;\n]+);'
+        - 'server\.ssl\.enabled-protocols\s*[=:]\s*(?P<protocols>[^\n#]+)'
+        - '\bsslEnabledProtocols\s*=\s*"(?P<protocols>[^"]+)"'
+        - '\benabled-protocols\s*:\s*(?P<protocols>[^\n#]+)'
+    algorithm: TLS
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Allow only TLSv1.2 and TLSv1.3.
+    references: [rfc-8996, nist-sp-800-52-r2, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: nginx.conf
+          content: |
+            server {
+              listen 443 ssl;
+              ssl_protocols TLSv1 TLSv1.1 TLSv1.2;
+            }
+          expect_algorithm: TLS
+          expect_severity: high
+          expect_parameter: "min TLS 1.0"
+        - file: application.properties
+          content: |
+            server.ssl.enabled-protocols=TLSv1.2,TLSv1.3
+          expect_severity: info
+          expect_pqc: vulnerable
+      negative:
+        - file: nginx.conf
+          content: |
+            server {
+              # ssl_protocols TLSv1;
+              listen 80;
+            }
+
+  - id: CL-CONF-TLS-002
+    title: TLS cipher string (server config)
+    description: OpenSSL-style cipher strings (nginx ssl_ciphers, HAProxy, OpenSSL CipherString, Apache SSLCipherSuite). Exclusions (!RC4) are honoured.
+    category: protocol
+    languages: [nginx, haproxy, openssl, config]
+    matcher:
+      type: regex
+      patterns:
+        - '\bssl_ciphers\s+[''"]?(?P<ciphers>[^;''"\n]+)'
+        - '\bssl-default-bind-ciphers\s+(?P<ciphers>\S+)'
+        - '\bCipherString\s*=\s*(?P<ciphers>\S+)'
+        - '\bSSLCipherSuite\s+(?P<ciphers>\S+)'
+    algorithm: TLS
+    operation: protocol
+    severity: auto
+    pqc_status: unknown
+    confidence: high
+    remediation: Use a modern cipher list (e.g. Mozilla "intermediate") with AEAD suites only.
+    references: [rfc-7465, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: nginx.conf
+          content: |
+            server {
+              ssl_ciphers "ECDHE-RSA-AES128-GCM-SHA256:RC4-SHA:DES-CBC3-SHA";
+            }
+          expect_severity: high
+        - file: nginx.conf
+          content: |
+            server {
+              ssl_ciphers HIGH:!aNULL:!MD5:!RC4;
+            }
+          expect_severity: info
+      negative:
+        - file: nginx.conf
+          content: |
+            server { listen 80; }
+
+  - id: CL-CONF-TLS-003
+    title: Minimum TLS version (HAProxy / OpenSSL / generic keys)
+    description: Minimum protocol settings (ssl-min-ver, MinProtocol, min_tls_version, minTLSVersion...). Reported as a minimum, not an allowed set.
+    category: protocol
+    languages: [haproxy, openssl, config, yaml, json, terraform, properties]
+    matcher:
+      type: regex
+      patterns:
+        - '\bssl-min-ver\s+(?P<version>\S+)'
+        - '\bMinProtocol\s*=\s*(?P<version>\S+)'
+        - '(?i)\b(?:min_?tls_?version|minimum_?tls_?version|tls_?min_?version|min-tls-version|ssl_?min_?version|minTLSVersion|minimumTlsVersion)["'']?\s*[:=]\s*["'']?(?P<version>(?:VersionTLS|TLSv?|tls)?[_]?1[._]?[0-3]|SSLv3|1\.[0-3])\b'
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Set the minimum to TLS 1.2 (prefer TLS 1.3).
+    references: [rfc-8996, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: haproxy.cfg
+          content: |
+            global
+              ssl-default-bind-options ssl-min-ver TLSv1.0
+          expect_severity: high
+        - file: main.tf
+          content: |
+            resource "azurerm_storage_account" "sa" {
+              min_tls_version = "TLS1_0"
+            }
+          expect_severity: high
+        - file: values.yaml
+          content: |
+            server:
+              minTLSVersion: "1.2"
+          expect_severity: info
+      negative:
+        - file: main.tf
+          content: |
+            resource "azurerm_storage_account" "sa" {
+              name = "x"
+            }
+
+  - id: CL-CONF-VERIFY-001
+    title: TLS verification disabled in configuration
+    description: Configuration keys that disable certificate verification (insecureSkipVerify true, ssl_verify false...).
+    category: protocol
+    languages: [yaml, json, config, properties, terraform]
+    matcher:
+      type: regex
+      patterns:
+        - '(?i)\b(?:insecure_?skip_?(?:tls_?)?verify|insecure-skip-tls-verify|skip_?tls_?verify|tls_?insecure)["'']?\s*[:=]\s*["'']?(?:true|yes|1)\b'
+        - '(?i)\b(?:ssl_?verify|tls_?verify|verify_?ssl|verify_?certs?|sslverify)["'']?\s*[:=]\s*["'']?(?:false|no|0)\b'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Re-enable verification and configure a CA bundle.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: config.yaml
+          content: |
+            tls_config:
+              insecure_skip_verify: true
+          expect_severity: high
+      negative:
+        - file: config.yaml
+          content: |
+            tls_config:
+              insecure_skip_verify: false
+
+  - id: CL-TF-KEY-001
+    title: Terraform tls_private_key
+    description: Key algorithm and size for hashicorp/tls tls_private_key (provider defaults applied when omitted).
+    category: asymmetric
+    languages: [terraform]
+    matcher:
+      type: regex
+      patterns:
+        - 'resource\s+"tls_private_key"\s+"[\w-]+"\s*\{[^}]*?algorithm\s*=\s*"(?P<alg>\w+)"[^}]*?rsa_bits\s*=\s*(?P<bits>\d+)'
+        - 'resource\s+"tls_private_key"\s+"[\w-]+"\s*\{[^}]*?algorithm\s*=\s*"(?P<alg>\w+)"[^}]*?ecdsa_curve\s*=\s*"(?P<curve>\w+)"'
+        - 'resource\s+"tls_private_key"\s+"[\w-]+"\s*\{[^}]*?algorithm\s*=\s*"(?P<alg>\w+)"'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    defaults:
+      bits: "2048"
+      curve: "P224"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Set rsa_bits >= 3072 or use ECDSA P-384; avoid storing generated private keys in Terraform state.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: keys.tf
+          content: |
+            resource "tls_private_key" "svc" {
+              algorithm = "RSA"
+              rsa_bits  = 1024
+            }
+          expect_algorithm: RSA
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: ec.tf
+          content: |
+            resource "tls_private_key" "svc" {
+              algorithm = "ECDSA"
+            }
+          expect_parameter: P-224
+          expect_severity: low
+      negative:
+        - file: keys.tf
+          content: |
+            resource "random_password" "p" {
+              length = 32
+            }
+
+  - id: CL-TF-TLS-001
+    title: AWS ELB SSL policy allowing TLS 1.0
+    description: Legacy ELBSecurityPolicy names that still allow TLS 1.0.
+    category: protocol
+    languages: [terraform, yaml, json]
+    matcher:
+      type: regex
+      patterns: ['["'']?(?P<policy>ELBSecurityPolicy-(?:2015-05|2016-08|TLS-1-0-2015-04)[\w-]*)["'']?']
+    algorithm: TLSv1
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use an ELBSecurityPolicy-TLS13-1-2-* policy.
+    references: [rfc-8996]
+    version: 1
+    tests:
+      positive:
+        - file: lb.tf
+          content: |
+            resource "aws_lb_listener" "https" {
+              ssl_policy = "ELBSecurityPolicy-2016-08"
+            }
+          expect_severity: high
+      negative:
+        - file: lb.tf
+          content: |
+            resource "aws_lb_listener" "https" {
+              ssl_policy = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+            }
+
+  - id: CL-GEN-001
+    title: Legacy algorithm name (regex fallback)
+    description: Bare legacy algorithm identifiers in languages without a dedicated rule set (Perl, Lua, Dart, Elixir, Erlang, Clojure). Low confidence — verify manually.
+    category: fallback
+    languages: [fallback]
+    matcher:
+      type: regex
+      patterns:
+        - '(?i)(?:\b|_)(?P<alg>md5|sha1|des_ede3_cbc|des_cbc|des_ecb|tripledes|3des|rc4|arcfour)\b'
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: low
+    remediation: Verify the usage manually; this language has regex-only coverage.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: legacy.dart
+          content: |
+            final digest = md5.convert(utf8.encode(payload));
+          expect_algorithm: MD5
+          expect_severity: medium
+      negative:
+        - file: legacy.dart
+          content: |
+            // md5 not used anymore
+            final digest = sha256.convert(utf8.encode(payload));
+
+  - id: CL-CONF-TLS-004
+    title: Allowed TLS protocol list (middleware config)
+    description: Kafka ssl.enabled.protocols, MySQL tls_version, Redis tls-protocols, Postfix smtp(d)_tls_(mandatory_)protocols (including "!SSLv3" and ">=TLSv1.2" forms), ingress-nginx ssl-protocols, Apache SSLProtocol.
+    category: protocol
+    languages: [config, properties, yaml, json, nginx, openssl]
+    matcher:
+      type: regex
+      patterns:
+        - '\bssl\.enabled\.protocols\s*[=:]\s*(?P<protocols>[^\n#]+)'
+        - '(?m)^\s*tls[_-]version\s*[=:]\s*["'']?(?P<protocols>[^\n#"'']+)'
+        - '(?m)^\s*tls-protocols\s+["'']?(?P<protocols>[^\n#"'']+)'
+        - '\bsmtpd?_tls_(?:mandatory_)?protocols\s*=\s*(?P<protocols>[^\n#]+)'
+        - '(?m)^\s*ssl-protocols\s*:\s*["'']?(?P<protocols>[^\n#"'']+)'
+        - '(?m)^\s*SSLProtocol\s+(?P<protocols>[^\n#]+)'
+    algorithm: TLS
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Allow only TLSv1.2 and TLSv1.3.
+    references: [rfc-8996, nist-sp-800-52-r2]
+    version: 1
+    tests:
+      positive:
+        - file: kafka/server.properties
+          content: |
+            ssl.enabled.protocols=TLSv1.1,TLSv1.2
+          expect_severity: high
+        - file: postfix/main.cf
+          content: |
+            smtpd_tls_protocols = !SSLv2, !SSLv3
+          expect_severity: high
+          expect_parameter: "min TLS 1.0"
+        - file: postfix/main2.cf
+          content: |
+            smtpd_tls_mandatory_protocols = >=TLSv1.2
+          expect_severity: info
+        - file: k8s/ingress-nginx-cm.yaml
+          content: |
+            data:
+              ssl-protocols: "TLSv1.2 TLSv1.3"
+          expect_severity: info
+      negative:
+        - file: kafka/server.properties
+          content: |
+            ssl.keystore.type=PKCS12
+
+  - id: CL-CONF-TLS-005
+    title: Minimum TLS version (databases, cloud, Node)
+    description: PostgreSQL ssl_min_protocol_version, Envoy tls_minimum_protocol_version, Node minVersion, generic min/minimum_protocol_version, OpenVPN tls-version-min.
+    category: protocol
+    languages: [config, yaml, json, javascript, terraform, properties]
+    matcher:
+      type: regex
+      patterns:
+        - '\bssl_min_protocol_version\s*=\s*[''"]?(?P<version>TLSv1(?:\.[0-3])?)'
+        - '\btls_minimum_protocol_version\s*:\s*["'']?(?P<version>TLSv1_[0-3])'
+        - '\b(?:minVersion|minProtocolVersion|min_protocol_version|minimum_protocol_version)\s*[:=]\s*["'']?(?P<version>TLSv1(?:[._][0-3])?|1\.[0-3])\b'
+        - '\btls-version-min\s+(?P<version>1\.[0-3])'
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Set the minimum to TLS 1.2 (prefer TLS 1.3).
+    references: [rfc-8996]
+    version: 1
+    tests:
+      positive:
+        - file: postgresql.conf
+          content: |
+            ssl_min_protocol_version = 'TLSv1'
+          expect_severity: high
+        - file: envoy.yaml
+          content: |
+            tls_params:
+              tls_minimum_protocol_version: TLSv1_2
+          expect_severity: info
+        - file: client.ovpn
+          content: |
+            tls-version-min 1.0
+          expect_severity: high
+      negative:
+        - file: postgresql.conf
+          content: |
+            ssl = on
+
+  - id: CL-CONF-GROUPS-001
+    title: TLS key-exchange groups / curves
+    description: nginx ssl_ecdh_curve, OpenSSL Groups/Curves, HAProxy curves, Apache SSLOpenSSLConfCmd Curves/Groups, Node ecdhCurve. Hybrid groups (X25519MLKEM768) are recognised.
+    category: protocol
+    languages: [nginx, openssl, haproxy, config, javascript, yaml]
+    matcher:
+      type: regex
+      patterns:
+        - '\bssl_ecdh_curve\s+(?P<groups>[^;\n]+);'
+        - '(?m)^\s*(?:Groups|Curves)\s*=\s*(?P<groups>[^\n#]+)'
+        - '\bSSLOpenSSLConfCmd\s+(?:Curves|Groups)\s+(?P<groups>[^\n#]+)'
+        - '\b(?:ssl-default-bind-curves|ssl-default-server-curves|curves)\s+(?P<groups>[A-Za-z0-9:_-]+)'
+        - '\becdhCurve\s*:\s*[''"](?P<groups>[^''"]+)[''"]'
+    algorithm: TLS
+    operation: key_exchange
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Prefer X25519MLKEM768 (hybrid) followed by X25519 / P-256; remove P-192 and binary curves.
+    references: [ietf-tls-hybrid-mlkem, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: nginx.conf
+          content: |
+            ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;
+          expect_pqc: resistant_candidate
+        - file: openssl.cnf
+          content: |
+            [system_default_sect]
+            Groups = X25519:P-256
+          expect_pqc: vulnerable
+      negative:
+        - file: nginx.conf
+          content: |
+            ssl_prefer_server_ciphers on;
+
+  - id: CL-CONF-JAVASEC-001
+    title: java.security disabled algorithms
+    description: jdk.tls.disabledAlgorithms / jdk.certpath.disabledAlgorithms in java.security files or Security.setProperty overrides; legacy entries missing from the list are reported.
+    category: protocol
+    languages: [properties, java]
+    matcher:
+      type: regex
+      patterns:
+        - '(?m)^\s*jdk\.tls\.disabledAlgorithms\s*=\s*(?P<disabled>(?:[^\n]*\\\n)*[^\n]*)'
+        - '\bSecurity\.setProperty\s*\(\s*"jdk\.tls\.disabledAlgorithms"\s*,\s*"(?P<disabled>[^"]*)"'
+    algorithm: TLS
+    operation: protocol
+    severity: auto
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Keep the JDK default list and only append to it; do not remove SSLv3, TLSv1, TLSv1.1, RC4, DES, 3DES_EDE_CBC, NULL, anon.
+    references: [rfc-8996, nist-sp-800-52-r2]
+    version: 1
+    tests:
+      positive:
+        - file: conf/security/java.security
+          content: |
+            jdk.tls.disabledAlgorithms=SSLv3, RC4, DES, MD5withRSA
+          expect_severity: high
+        - file: src/Boot.java
+          content: |
+            Security.setProperty("jdk.tls.disabledAlgorithms", "SSLv3");
+          expect_severity: high
+      negative:
+        - file: conf/security/java.security
+          content: |
+            securerandom.source=file:/dev/random
+
+  - id: CL-CONF-VPN-001
+    title: VPN / IPsec cipher configuration
+    description: OpenVPN cipher/data-ciphers/auth and strongSwan/libreswan ike/esp proposals.
+    category: symmetric
+    languages: [config]
+    matcher:
+      type: regex
+      patterns:
+        - '(?m)^\s*(?:cipher|data-ciphers|data-ciphers-fallback)\s+(?P<alg>[\w-]+)'
+        - '(?m)^\s*auth\s+(?P<alg>SHA1|MD5|SHA256|SHA384|SHA512|none)\b'
+        - '(?m)^\s*(?:ike|esp|phase2alg)\s*=\s*(?P<alg>[a-z0-9]+)'
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use AES-256-GCM / CHACHA20-POLY1305 data ciphers and modern IKE proposals (aes256gcm16-prfsha384-ecp384 or ML-KEM where supported).
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: vpn/client.ovpn
+          content: |
+            cipher BF-CBC
+            auth SHA1
+          expect_algorithm: Blowfish
+          expect_severity: medium
+        - file: ipsec.conf
+          content: |
+            conn site
+              ike=3des-sha1-modp1024!
+          expect_algorithm: 3DES
+      negative:
+        - file: vpn/client.ovpn
+          content: |
+            remote vpn.example.invalid 1194
+
+  - id: CL-TF-KMS-001
+    title: Cloud KMS / Key Vault key specification (Terraform)
+    description: aws_kms_key customer_master_key_spec / key_spec, google_kms_crypto_key algorithm, azurerm_key_vault_key key_type/key_size/curve.
+    category: asymmetric
+    languages: [terraform]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?:customer_master_key_spec|key_spec)\s*=\s*"(?P<alg>[A-Z0-9_]+)"'
+        - '\balgorithm\s*=\s*"(?P<alg>(?:GOOGLE_SYMMETRIC_ENCRYPTION|RSA_\w+|EC_\w+|HMAC_\w+|PQ_\w+|ML_\w+|SLH_\w+|AES_\w+))"'
+        - '\bkey_type\s*=\s*"(?P<alg>RSA|RSA-HSM|EC|EC-HSM|oct|oct-HSM)"[^}]*?key_size\s*=\s*(?P<bits>\d+)'
+        - '\bkey_type\s*=\s*"(?P<alg>EC|EC-HSM)"[^}]*?curve\s*=\s*"(?P<curve>[\w-]+)"'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use RSA >= 3072 or P-256+; track provider ML-DSA / ML-KEM key specs for PQC migration.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: infra/kms.tf
+          content: |
+            resource "aws_kms_key" "sign" {
+              customer_master_key_spec = "RSA_2048"
+              key_usage = "SIGN_VERIFY"
+            }
+          expect_algorithm: RSA
+          expect_key_bits: 2048
+        - file: infra/kv.tf
+          content: |
+            resource "azurerm_key_vault_key" "k" {
+              key_type = "RSA"
+              key_size = 1024
+            }
+          expect_severity: high
+      negative:
+        - file: infra/kms.tf
+          content: |
+            resource "aws_kms_key" "k" {
+              description = "default symmetric"
+            }

@@ -1,0 +1,301 @@
+# Infrastructure: Kubernetes encryption at rest and control-plane TLS flags, OpenShift TLS profiles,
+# WireGuard, OpenPGP keys.
+rules:
+  - id: CL-K8S-ETCDENC-001
+    title: Kubernetes Secret encryption at rest provider
+    description: First provider of each EncryptionConfiguration resource block (the one used for writes) — identity (no encryption), aescbc, aesgcm, secretbox or kms.
+    category: platform
+    languages: [yaml]
+    matcher:
+      type: regex
+      require_any: ['kind:\s*EncryptionConfiguration']
+      patterns:
+        - 'providers:\s*\n\s*-\s*(?P<alg>identity|aescbc|aesgcm|secretbox|kms)\s*:'
+    algorithm: "k8s-${alg}"
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use a KMS v2 provider (envelope encryption with an external key) first; keep identity only as a trailing read fallback during migration.
+    references: [k8s-encrypt-data]
+    version: 1
+    tests:
+      positive:
+        - file: control-plane/encryption-config.yaml
+          content: |
+            apiVersion: apiserver.config.k8s.io/v1
+            kind: EncryptionConfiguration
+            resources:
+              - resources: [secrets]
+                providers:
+                  - identity: {}
+                  - aescbc:
+                      keys: []
+          expect_severity: high
+        - file: control-plane/encryption-config2.yaml
+          content: |
+            apiVersion: apiserver.config.k8s.io/v1
+            kind: EncryptionConfiguration
+            resources:
+              - resources: [secrets]
+                providers:
+                  - aescbc:
+                      keys: []
+                  - identity: {}
+          expect_severity: medium
+        - file: control-plane/encryption-config3.yaml
+          content: |
+            kind: EncryptionConfiguration
+            resources:
+              - resources: [secrets]
+                providers:
+                  - kms:
+                      apiVersion: v2
+                      name: cloud-kms
+          expect_severity: info
+      negative:
+        - file: k8s/deploy.yaml
+          content: |
+            kind: Deployment
+            spec:
+              providers:
+                - identity: {}
+
+  - id: CL-K8S-TLS-001
+    title: Kubernetes / etcd minimum TLS version
+    description: --tls-min-version flags (kube-apiserver, kubelet, controller-manager, scheduler, etcd) and tlsMinVersion in KubeletConfiguration / OpenShift custom profiles (minTLSVersion).
+    category: protocol
+    languages: [yaml, shell, config, json]
+    matcher:
+      type: regex
+      patterns:
+        - '--tls-min-version[=\s]+["'']?(?P<version>VersionTLS1[0-3]|TLS1\.[0-3])\b'
+        - '\b(?:tlsMinVersion|minTLSVersion)\s*:\s*["'']?(?P<version>VersionTLS1[0-3])\b'
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use VersionTLS12 or VersionTLS13.
+    references: [rfc-8996]
+    version: 1
+    tests:
+      positive:
+        - file: manifests/kube-apiserver.yaml
+          content: |
+            spec:
+              containers:
+                - command:
+                    - kube-apiserver
+                    - --tls-min-version=VersionTLS10
+          expect_severity: high
+        - file: kubelet/config.yaml
+          content: |
+            kind: KubeletConfiguration
+            tlsMinVersion: VersionTLS12
+          expect_severity: info
+      negative:
+        - file: kubelet/config.yaml
+          content: |
+            kind: KubeletConfiguration
+            serverTLSBootstrap: true
+
+  - id: CL-K8S-CIPHERS-001
+    title: Kubernetes / etcd TLS cipher suites
+    description: --tls-cipher-suites / --cipher-suites flags and tlsCipherSuites lists (Go/IANA suite names).
+    category: protocol
+    languages: [yaml, shell, config, json]
+    matcher:
+      type: regex
+      patterns:
+        - '--(?:tls-)?cipher-suites[=\s]+["'']?(?P<ciphers>[\w,-]+)'
+        - '\btlsCipherSuites\s*:\s*\[(?P<ciphers>[^\]]+)\]'
+    algorithm: TLS
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Remove 3DES/RC4/CBC-SHA1 suites; prefer the Go defaults (TLS 1.3 suites are not configurable).
+    references: [nist-sp-800-52-r2]
+    version: 1
+    tests:
+      positive:
+        - file: manifests/etcd.yaml
+          content: |
+            - --cipher-suites=TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,TLS_RSA_WITH_3DES_EDE_CBC_SHA
+          expect_severity: high
+      negative:
+        - file: manifests/etcd.yaml
+          content: |
+            - --client-cert-auth=true
+
+  - id: CL-OCP-TLSPROFILE-001
+    title: OpenShift tlsSecurityProfile "Old"
+    description: The Old profile allows TLS 1.0 and legacy ciphers for the API server, ingress controller or kubelet.
+    category: protocol
+    languages: [yaml]
+    matcher:
+      type: regex
+      patterns:
+        - 'tlsSecurityProfile:[^\n]*\n(?:[ \t]+[^\n]*\n){0,3}?[ \t]+type:\s*Old\b'
+    algorithm: TLSv1
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Use the Intermediate (TLS 1.2+) or Modern (TLS 1.3) profile.
+    references: [rfc-8996]
+    version: 1
+    tests:
+      positive:
+        - file: cluster/apiserver.yaml
+          content: |
+            apiVersion: config.openshift.io/v1
+            kind: APIServer
+            spec:
+              tlsSecurityProfile:
+                old: {}
+                type: Old
+          expect_severity: high
+      negative:
+        - file: cluster/apiserver.yaml
+          content: |
+            spec:
+              tlsSecurityProfile:
+                type: Intermediate
+
+  - id: CL-WG-001
+    title: WireGuard tunnel (Curve25519)
+    description: WireGuard interfaces use Noise_IK with Curve25519; without a PresharedKey the handshake is quantum-vulnerable (harvest-now-decrypt-later).
+    category: protocol
+    languages: [config]
+    matcher:
+      type: regex
+      require_any: ['(?m)^\s*\[Peer\]']
+      patterns: ['(?m)^\s*\[Interface\]']
+    algorithm: X25519
+    operation: key_exchange
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Add a per-peer PresharedKey (symmetric, mixed into the handshake) as a post-quantum mitigation, or evaluate PQ-enabled WireGuard variants.
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: vpn/wg0.conf
+          content: |
+            [Interface]
+            Address = 10.8.0.1/24
+            [Peer]
+            AllowedIPs = 10.8.0.2/32
+          expect_algorithm: X25519
+          expect_pqc: vulnerable
+      negative:
+        - file: app/settings.conf
+          content: |
+            [Interface]
+            theme = dark
+
+  - id: CL-WG-002
+    title: WireGuard private key committed
+    description: A PrivateKey value in a WireGuard configuration. The value is redacted and never stored.
+    category: key-management
+    languages: [config]
+    matcher:
+      type: regex
+      require_any: ['(?m)^\s*\[Interface\]']
+      patterns: ['(?m)^\s*PrivateKey\s*=\s*[A-Za-z0-9+/]{42,43}=']
+    algorithm: X25519
+    operation: key_material
+    severity: high
+    pqc_status: auto
+    confidence: high
+    remediation: Remove the key from the repository, rotate it, and load it from a secret store (PostUp/PrivateKeyFile or wg-quick with a mounted secret).
+    references: [owasp-secrets]
+    version: 1
+    tests:
+      positive:
+        - file: vpn/wg0.conf
+          content: |
+            [Interface]
+            PrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=
+          expect_severity: high
+      negative:
+        - file: vpn/wg0.conf
+          content: |
+            [Interface]
+            PostUp = wg set %i private-key /run/secrets/wg0.key
+
+  - id: CL-PGP-001
+    title: OpenPGP public key
+    description: ASCII-armored OpenPGP public keys; algorithm and size/curve are read from the primary key packet.
+    category: asymmetric
+    languages: [any]
+    matcher: {type: builtin, analyzer: x509}
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: signature
+    severity: auto
+    pqc_status: auto
+    confidence: high
+    remediation: Rotate RSA < 3072 and DSA/ElGamal keys to Ed25519/RSA-3072+; track OpenPGP PQC (ML-KEM/ML-DSA composite) support.
+    references: [nist-ir-8547, nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: keys/release.asc
+          content: |
+            -----BEGIN PGP PUBLIC KEY BLOCK-----
+
+            mI0EZ1MXAAEEALILMFV6n8TpDjNYfaLH7BE2W4Clyu8UOV6DqM3yFzxhhqvQ9Ro/
+            ZImu0/gdQmeMsdb7IEVqj7TZ/iNIbZK33AEmS3CVut8EKU5zmL3iByxRdpvA5Qov
+            VHmew+gNMld8ocbrEDVaf6TJ7hM4XYKnzPEWO2CFqs/0GT5jiK3S9xxBABEBAAE=
+            =AAAA
+            -----END PGP PUBLIC KEY BLOCK-----
+          expect_algorithm: RSA
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: keys/ed.asc
+          content: |
+            -----BEGIN PGP PUBLIC KEY BLOCK-----
+            Comment: synthetic fixture
+
+            mDMEZ1MXABYJKwYBBAHaRw8BAQdAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+            -----END PGP PUBLIC KEY BLOCK-----
+          expect_algorithm: Ed25519
+          expect_pqc: vulnerable
+      negative:
+        - file: keys/README.md
+          content: |
+            Import the release key from keys/release.asc.
+
+  - id: CL-PGP-002
+    title: OpenPGP private key committed
+    description: ASCII-armored OpenPGP secret key block. Contents are not decoded or stored.
+    category: key-management
+    languages: [any]
+    matcher: {type: builtin, analyzer: x509}
+    algorithm: OpenPGP
+    operation: key_material
+    severity: high
+    pqc_status: not_applicable
+    confidence: high
+    remediation: Remove the key, revoke and rotate it, and keep signing keys in a hardware token or CI secret store.
+    references: [owasp-secrets]
+    version: 1
+    tests:
+      positive:
+        - file: ci/signing.asc
+          content: |
+            -----BEGIN PGP PRIVATE KEY BLOCK-----
+
+            lQHYBGdSyntheticFixtureNotARealKeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+            =abcd
+            -----END PGP PRIVATE KEY BLOCK-----
+          expect_severity: high
+      negative:
+        - file: ci/README.md
+          content: |
+            The signing key is injected from the CI secret store.

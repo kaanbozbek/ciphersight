@@ -1,0 +1,1971 @@
+{
+  "schema": "ciphersight.report/v1",
+  "tool": {
+    "name": "CipherSight",
+    "version": "golden",
+    "rulepack_version": "2026.12.1"
+  },
+  "generated_at": "2026-12-06T12:00:00Z",
+  "repository": {
+    "name": "sample-app",
+    "is_git": false,
+    "snapshot": "directory"
+  },
+  "scan": {
+    "mode": "current",
+    "options": {
+      "mode": "current"
+    },
+    "started_at": "2026-12-06T12:00:00Z",
+    "finished_at": "2026-12-06T12:00:00Z",
+    "duration_ms": 0,
+    "baseline": "none"
+  },
+  "summary": {
+    "active": 19,
+    "suppressed": 0,
+    "historical_resolved": 0,
+    "by_severity": {
+      "critical": 0,
+      "high": 7,
+      "info": 8,
+      "low": 3,
+      "medium": 0,
+      "unknown": 1
+    },
+    "by_pqc_status": {
+      "not_applicable": 8,
+      "resistant_candidate": 4,
+      "unknown": 1,
+      "vulnerable": 6
+    },
+    "by_confidence": {
+      "high": 6,
+      "medium": 13
+    },
+    "by_scope": {
+      "production": 17,
+      "test": 1,
+      "vendor": 1
+    },
+    "by_algorithm": {
+      "3DES": 1,
+      "AES": 2,
+      "EC": 2,
+      "HMAC": 1,
+      "MD5": 3,
+      "RSA": 2,
+      "SHA-1": 1,
+      "SHA-256": 1,
+      "TLS": 6
+    },
+    "high_critical_classical": 7,
+    "pqc_migration_items": 6,
+    "unknown_severity": 1,
+    "policy_violations": 8,
+    "pqc_exposure": {
+      "denominator": 11,
+      "vulnerable": 6,
+      "resistant_candidate": 4,
+      "unknown": 1
+    }
+  },
+  "policy": {
+    "policy_id": "default",
+    "policy_version": 1,
+    "outcome": "fail",
+    "gate_scope": "new",
+    "violations": 8,
+    "failing_findings": [
+      "c0796f124f762af5f9e1e825",
+      "d38e6f5a3ee9f3eaab9ce986",
+      "779749fe00d7d416b8e04d56",
+      "b97db4985c87ff8e4a80b255",
+      "570a33b95e335570fcd48767",
+      "78e5cc56f6c8f0a712ac062e",
+      "d245f76771cfccd9a8ae2ffc",
+      "d2776a819c96ffbfa87816e3"
+    ],
+    "suppressed": 0,
+    "expired_exceptions": []
+  },
+  "coverage": {
+    "files_seen": 10,
+    "files_scanned": 10,
+    "bytes_scanned": 2314,
+    "files_skipped": {},
+    "files_by_analyzer": {
+      "go-ast": 2,
+      "lexical": 8,
+      "yaml": 2
+    },
+    "files_by_language": {
+      "docs": 2,
+      "go": 2,
+      "java": 1,
+      "javascript": 1,
+      "python": 2,
+      "yaml": 2
+    },
+    "unsupported": [],
+    "unsupported_total": 0,
+    "notes": [
+      "Directory scan (not a Git repository): no commit attribution or history available."
+    ],
+    "truncated": false,
+    "history_complete": false,
+    "shallow_clone": false,
+    "first_parent_only": false
+  },
+  "findings": [
+    {
+      "id": "",
+      "fingerprint": "c0796f124f762af5f9e1e825",
+      "rule_id": "CL-PY-HASH-001",
+      "rule_title": "Hash function (Python)",
+      "algorithm": "SHA-1",
+      "primitive": "hash",
+      "operation": "password_hashing",
+      "key_bits_known": false,
+      "location": {
+        "path": "app/crypto.py",
+        "line": 9
+      },
+      "evidence_redacted": "return hashlib.sha1(password.encode()).hexdigest()",
+      "confidence": "medium",
+      "severity": "high",
+      "pqc_status": "not_applicable",
+      "scope": "production",
+      "usage": "password",
+      "detection_method": "lexical",
+      "rationale": [
+        "SHA-1 has practical chosen-prefix collisions (SHAttered/Shambles).",
+        "Used for password storage: fast hash, not a password KDF."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "classical",
+        "summary": "Store passwords with Argon2id (or scrypt/bcrypt/PBKDF2 with OWASP parameters).",
+        "rationale": "SHA-1 is not a password hashing function at the parameters used; fast hashes enable offline brute force.",
+        "approach": [
+          "Use Argon2id (OWASP minimum: m=19 MiB, t=2, p=1) with a unique salt per password.",
+          "Rehash on next successful login (upgrade-on-login) and track hash versions."
+        ],
+        "prerequisites": [
+          "Hash version field in the credential store."
+        ],
+        "tests": [
+          "Login works for both legacy and upgraded hashes during transition.",
+          "Benchmark hashing latency on production hardware (target sub-second)."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner."
+      },
+      "references": [
+        {
+          "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+          "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+          "status": "final"
+        },
+        {
+          "title": "OWASP Password Storage Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html",
+          "status": "guidance"
+        }
+      ],
+      "policy_violations": [
+        {
+          "policy_id": "default",
+          "constraint": "fail_on_severity",
+          "message": "classical severity high \u003e= high"
+        },
+        {
+          "policy_id": "default",
+          "constraint": "forbidden_in_security_context",
+          "message": "SHA-1 is forbidden for security purposes (usage: password)"
+        }
+      ],
+      "facts": {
+        "family": "sha1"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "b6a77ea1666663e3d1f9b7a3",
+      "rule_id": "CL-PY-HASH-001",
+      "rule_title": "Hash function (Python)",
+      "algorithm": "MD5",
+      "primitive": "hash",
+      "operation": "hash",
+      "key_bits_known": false,
+      "location": {
+        "path": "app/crypto.py",
+        "line": 13
+      },
+      "evidence_redacted": "return hashlib.md5(body).hexdigest() # cache etag",
+      "confidence": "medium",
+      "severity": "low",
+      "pqc_status": "not_applicable",
+      "scope": "production",
+      "usage": "checksum",
+      "detection_method": "lexical",
+      "rationale": [
+        "MD5 is cryptographically broken (practical collisions).",
+        "Context indicates a non-security checksum/cache key; collision resistance may not be required. Verify no adversary controls inputs."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "classical",
+        "summary": "Acceptable as a non-security checksum; prefer SHA-256 where cheap.",
+        "rationale": "Context suggests a non-adversarial checksum; collision attacks matter only if an attacker controls inputs.",
+        "approach": [
+          "Confirm the value is not used for integrity, authentication, signatures or deduplication of untrusted input.",
+          "Optionally move to SHA-256 / BLAKE2 for uniformity."
+        ],
+        "prerequisites": null,
+        "tests": [
+          "Regression test for cache keys/ETags after the change."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner."
+      },
+      "references": [
+        {
+          "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+          "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+          "status": "final"
+        },
+        {
+          "title": "OWASP Password Storage Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html",
+          "status": "guidance"
+        }
+      ],
+      "policy_violations": [],
+      "facts": {
+        "family": "md5"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "a7c7234cf61bba9c64727265",
+      "rule_id": "CL-PY-EC-001",
+      "rule_title": "Elliptic curve keys (Python)",
+      "algorithm": "EC",
+      "primitive": "unknown",
+      "operation": "key_generation",
+      "key_bits": 256,
+      "key_bits_known": true,
+      "parameter": "P-256",
+      "location": {
+        "path": "app/crypto.py",
+        "line": 17
+      },
+      "evidence_redacted": "k1 = ec.generate_private_key(ec.SECP256R1())",
+      "confidence": "medium",
+      "severity": "info",
+      "pqc_status": "vulnerable",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "lexical",
+      "rationale": [
+        "Elliptic-curve cryptography is breakable by Shor's algorithm (PQC-vulnerable) regardless of curve size; larger curves such as P-384 are not quantum-resistant.",
+        "Curve P-256 offers adequate classical security."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "pqc",
+        "summary": "Determine the key's usage (signature vs. key establishment), then plan ML-DSA or ML-KEM migration accordingly.",
+        "rationale": "EC P-256 keys are PQC-vulnerable. The scanner could not determine whether this key signs or establishes keys.",
+        "approach": [
+          "If used for signatures: evaluate ML-DSA (FIPS 204) / SLH-DSA (FIPS 205).",
+          "If used for key establishment/transport: evaluate ML-KEM (FIPS 203) or a hybrid KEM."
+        ],
+        "prerequisites": [
+          "Confirm library/provider support for the final FIPS 203/204/205 algorithms (not draft-round variants).",
+          "Confirm HSM/KMS/vendor and protocol support; obtain vendor roadmap where support is missing.",
+          "Identify data lifetime / confidentiality horizon (harvest-now-decrypt-later exposure) for prioritisation.",
+          "Introduce crypto-agility (algorithm identifiers, configuration instead of hard-coded algorithms)."
+        ],
+        "tests": [
+          "Interoperability test against every peer/client/library version in scope (including HSM/KMS and TLS terminators).",
+          "Key, ciphertext and signature size impact on storage, protocol messages, MTU/fragmentation and certificates.",
+          "Latency and throughput benchmark (p50/p99) under production-like load; CPU and memory profiling.",
+          "TLS handshake size and connection-setup time where TLS is affected.",
+          "Rollback test: confirm the previous configuration can be restored without data loss or lock-out."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+        "caveats": [
+          "Do not commit to a migration date before vendor/HSM/library/protocol support and interoperability are verified.",
+          "ML-KEM is for key establishment and ML-DSA/SLH-DSA are for signatures — they are not interchangeable."
+        ]
+      },
+      "references": [
+        {
+          "title": "NIST SP 800-186 — Recommendations for Discrete Logarithm-based Cryptography: Elliptic Curve Domain Parameters",
+          "url": "https://csrc.nist.gov/pubs/sp/800/186/final",
+          "status": "final"
+        },
+        {
+          "title": "NIST IR 8547 — Transition to Post-Quantum Cryptography Standards",
+          "url": "https://csrc.nist.gov/pubs/ir/8547/final",
+          "status": "final"
+        }
+      ],
+      "policy_violations": [],
+      "facts": {
+        "curve": "P-256",
+        "family": "ec"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "dadf9bfa9ded312fec0ed884",
+      "rule_id": "CL-PY-EC-001",
+      "rule_title": "Elliptic curve keys (Python)",
+      "algorithm": "EC",
+      "primitive": "unknown",
+      "operation": "key_generation",
+      "key_bits": 256,
+      "key_bits_known": true,
+      "parameter": "secp256k1",
+      "location": {
+        "path": "app/crypto.py",
+        "line": 18
+      },
+      "evidence_redacted": "k2 = ec.generate_private_key(ec.SECP256K1())",
+      "confidence": "medium",
+      "severity": "info",
+      "pqc_status": "vulnerable",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "lexical",
+      "rationale": [
+        "Elliptic-curve cryptography is breakable by Shor's algorithm (PQC-vulnerable) regardless of curve size; larger curves such as P-384 are not quantum-resistant.",
+        "secp256k1 (Koblitz curve) is distinct from P-256/secp256r1; ~128-bit classical security but not a NIST-recommended curve for general use (SP 800-186). Check organisational policy."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "pqc",
+        "summary": "Determine the key's usage (signature vs. key establishment), then plan ML-DSA or ML-KEM migration accordingly.",
+        "rationale": "EC secp256k1 keys are PQC-vulnerable. The scanner could not determine whether this key signs or establishes keys.",
+        "approach": [
+          "If used for signatures: evaluate ML-DSA (FIPS 204) / SLH-DSA (FIPS 205).",
+          "If used for key establishment/transport: evaluate ML-KEM (FIPS 203) or a hybrid KEM."
+        ],
+        "prerequisites": [
+          "Confirm library/provider support for the final FIPS 203/204/205 algorithms (not draft-round variants).",
+          "Confirm HSM/KMS/vendor and protocol support; obtain vendor roadmap where support is missing.",
+          "Identify data lifetime / confidentiality horizon (harvest-now-decrypt-later exposure) for prioritisation.",
+          "Introduce crypto-agility (algorithm identifiers, configuration instead of hard-coded algorithms)."
+        ],
+        "tests": [
+          "Interoperability test against every peer/client/library version in scope (including HSM/KMS and TLS terminators).",
+          "Key, ciphertext and signature size impact on storage, protocol messages, MTU/fragmentation and certificates.",
+          "Latency and throughput benchmark (p50/p99) under production-like load; CPU and memory profiling.",
+          "TLS handshake size and connection-setup time where TLS is affected.",
+          "Rollback test: confirm the previous configuration can be restored without data loss or lock-out."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+        "caveats": [
+          "Do not commit to a migration date before vendor/HSM/library/protocol support and interoperability are verified.",
+          "ML-KEM is for key establishment and ML-DSA/SLH-DSA are for signatures — they are not interchangeable."
+        ]
+      },
+      "references": [
+        {
+          "title": "NIST SP 800-186 — Recommendations for Discrete Logarithm-based Cryptography: Elliptic Curve Domain Parameters",
+          "url": "https://csrc.nist.gov/pubs/sp/800/186/final",
+          "status": "final"
+        },
+        {
+          "title": "NIST IR 8547 — Transition to Post-Quantum Cryptography Standards",
+          "url": "https://csrc.nist.gov/pubs/ir/8547/final",
+          "status": "final"
+        }
+      ],
+      "policy_violations": [],
+      "facts": {
+        "curve": "secp256k1",
+        "family": "ec"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "b6345005cd76e05bc2b11114",
+      "rule_id": "CL-PY-RSA-001",
+      "rule_title": "RSA key generation (Python)",
+      "algorithm": "RSA",
+      "primitive": "pke",
+      "operation": "key_generation",
+      "key_bits_known": false,
+      "location": {
+        "path": "app/crypto.py",
+        "line": 19
+      },
+      "evidence_redacted": "k3 = rsa.generate_private_key(public_exponent=65537, key_size=size)",
+      "confidence": "medium",
+      "severity": "unknown",
+      "pqc_status": "vulnerable",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "lexical",
+      "rationale": [
+        "RSA is breakable by Shor's algorithm on a cryptographically relevant quantum computer (PQC-vulnerable), independent of key size.",
+        "Key size could not be determined statically (dynamic parameter).",
+        "Key size depends on a runtime value: reported as unknown.",
+        "Parameter size is dynamic and could not be resolved statically."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "pqc",
+        "summary": "Determine the key's usage (signature vs. key establishment), then plan ML-DSA or ML-KEM migration accordingly.",
+        "rationale": "RSA keys are PQC-vulnerable. The scanner could not determine whether this key signs or establishes keys.",
+        "approach": [
+          "If used for signatures: evaluate ML-DSA (FIPS 204) / SLH-DSA (FIPS 205).",
+          "If used for key establishment/transport: evaluate ML-KEM (FIPS 203) or a hybrid KEM."
+        ],
+        "prerequisites": [
+          "Confirm library/provider support for the final FIPS 203/204/205 algorithms (not draft-round variants).",
+          "Confirm HSM/KMS/vendor and protocol support; obtain vendor roadmap where support is missing.",
+          "Identify data lifetime / confidentiality horizon (harvest-now-decrypt-later exposure) for prioritisation.",
+          "Introduce crypto-agility (algorithm identifiers, configuration instead of hard-coded algorithms)."
+        ],
+        "tests": [
+          "Interoperability test against every peer/client/library version in scope (including HSM/KMS and TLS terminators).",
+          "Key, ciphertext and signature size impact on storage, protocol messages, MTU/fragmentation and certificates.",
+          "Latency and throughput benchmark (p50/p99) under production-like load; CPU and memory profiling.",
+          "TLS handshake size and connection-setup time where TLS is affected.",
+          "Rollback test: confirm the previous configuration can be restored without data loss or lock-out."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+        "caveats": [
+          "Do not commit to a migration date before vendor/HSM/library/protocol support and interoperability are verified.",
+          "ML-KEM is for key establishment and ML-DSA/SLH-DSA are for signatures — they are not interchangeable."
+        ]
+      },
+      "references": [
+        {
+          "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+          "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+          "status": "final"
+        },
+        {
+          "title": "NIST IR 8547 — Transition to Post-Quantum Cryptography Standards",
+          "url": "https://csrc.nist.gov/pubs/ir/8547/final",
+          "status": "final"
+        }
+      ],
+      "policy_violations": [],
+      "facts": {
+        "family": "rsa"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "d38e6f5a3ee9f3eaab9ce986",
+      "rule_id": "CL-CONF-VERIFY-001",
+      "rule_title": "TLS verification disabled in configuration",
+      "algorithm": "TLS",
+      "primitive": "protocol",
+      "operation": "certificate_validation",
+      "key_bits_known": false,
+      "location": {
+        "path": "config.yaml",
+        "line": 4
+      },
+      "evidence_redacted": "insecure_skip_verify: true",
+      "confidence": "medium",
+      "severity": "high",
+      "pqc_status": "not_applicable",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "lexical",
+      "rationale": [],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "classical",
+        "summary": "Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions.",
+        "rationale": "Deprecated protocol versions are allowed.",
+        "approach": [
+          "Set the minimum protocol to TLS 1.2; enable TLS 1.3.",
+          "Then evaluate hybrid PQC groups (X25519MLKEM768) on TLS 1.3 endpoints."
+        ],
+        "prerequisites": [
+          "Client compatibility inventory (legacy clients that only speak TLS 1.0/1.1)."
+        ],
+        "tests": [
+          "Handshake tests with supported clients.",
+          "Negative test: TLS 1.0/1.1 handshake must fail.",
+          "Rollback test."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner."
+      },
+      "references": [
+        {
+          "title": "OWASP Transport Layer Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+          "status": "guidance"
+        }
+      ],
+      "policy_violations": [
+        {
+          "policy_id": "default",
+          "constraint": "fail_on_severity",
+          "message": "classical severity high \u003e= high"
+        },
+        {
+          "policy_id": "default",
+          "constraint": "forbid_cert_validation_bypass",
+          "message": "certificate/hostname verification bypass"
+        }
+      ],
+      "facts": {
+        "family": "tls"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "779749fe00d7d416b8e04d56",
+      "rule_id": "CL-K8S-INGRESS-002",
+      "rule_title": "Ingress ssl-protocols annotation",
+      "algorithm": "TLS",
+      "primitive": "protocol",
+      "operation": "protocol",
+      "key_bits_known": false,
+      "parameter": "allowed: TLS 1.1, TLS 1.2 (min TLS 1.1)",
+      "location": {
+        "path": "k8s/ingress.yaml",
+        "line": 6
+      },
+      "evidence_redacted": "Ingress sample: nginx.ingress.kubernetes.io/ssl-protocols: TLSv1.1 TLSv1.2",
+      "confidence": "high",
+      "severity": "high",
+      "pqc_status": "vulnerable",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "yaml",
+      "rationale": [
+        "TLS 1.1 is deprecated (RFC 8996). Hybrid PQC key exchange is not available for this version.",
+        "Configuration allows: TLS 1.1, TLS 1.2. Assessment is based on the lowest allowed version."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "classical",
+        "summary": "Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions.",
+        "rationale": "Deprecated protocol versions are allowed.",
+        "approach": [
+          "Set the minimum protocol to TLS 1.2; enable TLS 1.3.",
+          "Then evaluate hybrid PQC groups (X25519MLKEM768) on TLS 1.3 endpoints."
+        ],
+        "prerequisites": [
+          "Client compatibility inventory (legacy clients that only speak TLS 1.0/1.1)."
+        ],
+        "tests": [
+          "Handshake tests with supported clients.",
+          "Negative test: TLS 1.0/1.1 handshake must fail.",
+          "Rollback test."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner."
+      },
+      "references": [
+        {
+          "title": "RFC 8996 — Deprecating TLS 1.0 and TLS 1.1",
+          "url": "https://www.rfc-editor.org/rfc/rfc8996",
+          "status": "final"
+        },
+        {
+          "title": "Kubernetes Ingress — TLS",
+          "url": "https://kubernetes.io/docs/concepts/services-networking/ingress/#tls",
+          "status": "guidance"
+        }
+      ],
+      "policy_violations": [
+        {
+          "policy_id": "default",
+          "constraint": "fail_on_severity",
+          "message": "classical severity high \u003e= high"
+        },
+        {
+          "policy_id": "default",
+          "constraint": "min_tls_version",
+          "message": "allows TLS 1.1; policy minimum is TLS 1.2"
+        }
+      ],
+      "facts": {
+        "family": "tls",
+        "protocol_version": "1.1"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "278bf63a7ef7bee2544aa965",
+      "rule_id": "CL-K8S-INGRESS-001",
+      "rule_title": "Kubernetes Ingress TLS termination",
+      "algorithm": "TLS",
+      "primitive": "protocol",
+      "operation": "protocol",
+      "key_bits_known": false,
+      "location": {
+        "path": "k8s/ingress.yaml",
+        "line": 9
+      },
+      "evidence_redacted": "Ingress sample: TLS termination (secretName=sample-tls, hosts=1)",
+      "confidence": "high",
+      "severity": "info",
+      "pqc_status": "unknown",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "yaml",
+      "rationale": [],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "pqc",
+        "summary": "Plan hybrid PQC key exchange on TLS 1.3 endpoints.",
+        "rationale": "Protocol version alone does not determine PQC readiness; key-exchange groups and certificate signatures do.",
+        "approach": [
+          "Enable TLS 1.3 everywhere possible.",
+          "Enable X25519MLKEM768 where the TLS stack, load balancers and clients support it.",
+          "Track PQC certificate (ML-DSA) availability in your PKI separately."
+        ],
+        "prerequisites": [
+          "Confirm library/provider support for the final FIPS 203/204/205 algorithms (not draft-round variants).",
+          "Confirm HSM/KMS/vendor and protocol support; obtain vendor roadmap where support is missing.",
+          "Identify data lifetime / confidentiality horizon (harvest-now-decrypt-later exposure) for prioritisation.",
+          "Introduce crypto-agility (algorithm identifiers, configuration instead of hard-coded algorithms)."
+        ],
+        "tests": [
+          "Interoperability test against every peer/client/library version in scope (including HSM/KMS and TLS terminators).",
+          "Key, ciphertext and signature size impact on storage, protocol messages, MTU/fragmentation and certificates.",
+          "Latency and throughput benchmark (p50/p99) under production-like load; CPU and memory profiling.",
+          "TLS handshake size and connection-setup time where TLS is affected.",
+          "Rollback test: confirm the previous configuration can be restored without data loss or lock-out."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+        "caveats": [
+          "Middleboxes may mishandle larger ClientHello messages; test through the full network path."
+        ]
+      },
+      "references": [
+        {
+          "title": "Kubernetes Ingress — TLS",
+          "url": "https://kubernetes.io/docs/concepts/services-networking/ingress/#tls",
+          "status": "guidance"
+        }
+      ],
+      "policy_violations": [],
+      "facts": {
+        "family": "tls"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "24aa0fdd4fd5e636b5f75a41",
+      "rule_id": "CL-GO-RSA-001",
+      "rule_title": "RSA key generation (Go)",
+      "algorithm": "RSA",
+      "primitive": "pke",
+      "operation": "key_generation",
+      "key_bits": 3072,
+      "key_bits_known": true,
+      "location": {
+        "path": "main.go",
+        "line": 12
+      },
+      "evidence_redacted": "_, _ = rsa.GenerateKey(rand.Reader, keyBits)",
+      "confidence": "high",
+      "severity": "info",
+      "pqc_status": "vulnerable",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "go-ast",
+      "rationale": [
+        "RSA is breakable by Shor's algorithm on a cryptographically relevant quantum computer (PQC-vulnerable), independent of key size.",
+        "RSA-3072 provides \u003e= 128-bit classical security."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "pqc",
+        "summary": "Determine the key's usage (signature vs. key establishment), then plan ML-DSA or ML-KEM migration accordingly.",
+        "rationale": "RSA keys are PQC-vulnerable. The scanner could not determine whether this key signs or establishes keys.",
+        "approach": [
+          "If used for signatures: evaluate ML-DSA (FIPS 204) / SLH-DSA (FIPS 205).",
+          "If used for key establishment/transport: evaluate ML-KEM (FIPS 203) or a hybrid KEM."
+        ],
+        "prerequisites": [
+          "Confirm library/provider support for the final FIPS 203/204/205 algorithms (not draft-round variants).",
+          "Confirm HSM/KMS/vendor and protocol support; obtain vendor roadmap where support is missing.",
+          "Identify data lifetime / confidentiality horizon (harvest-now-decrypt-later exposure) for prioritisation.",
+          "Introduce crypto-agility (algorithm identifiers, configuration instead of hard-coded algorithms)."
+        ],
+        "tests": [
+          "Interoperability test against every peer/client/library version in scope (including HSM/KMS and TLS terminators).",
+          "Key, ciphertext and signature size impact on storage, protocol messages, MTU/fragmentation and certificates.",
+          "Latency and throughput benchmark (p50/p99) under production-like load; CPU and memory profiling.",
+          "TLS handshake size and connection-setup time where TLS is affected.",
+          "Rollback test: confirm the previous configuration can be restored without data loss or lock-out."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+        "caveats": [
+          "Do not commit to a migration date before vendor/HSM/library/protocol support and interoperability are verified.",
+          "ML-KEM is for key establishment and ML-DSA/SLH-DSA are for signatures — they are not interchangeable."
+        ]
+      },
+      "references": [
+        {
+          "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+          "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+          "status": "final"
+        },
+        {
+          "title": "NIST IR 8547 — Transition to Post-Quantum Cryptography Standards",
+          "url": "https://csrc.nist.gov/pubs/ir/8547/final",
+          "status": "final"
+        },
+        {
+          "title": "NIST FIPS 203 — Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM)",
+          "url": "https://csrc.nist.gov/pubs/fips/203/final",
+          "status": "final"
+        },
+        {
+          "title": "NIST FIPS 204 — Module-Lattice-Based Digital Signature Standard (ML-DSA)",
+          "url": "https://csrc.nist.gov/pubs/fips/204/final",
+          "status": "final"
+        }
+      ],
+      "policy_violations": [],
+      "facts": {
+        "family": "rsa"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "b97db4985c87ff8e4a80b255",
+      "rule_id": "CL-GO-TLS-001",
+      "rule_title": "TLS protocol version constant (Go)",
+      "algorithm": "TLS",
+      "primitive": "protocol",
+      "operation": "protocol",
+      "key_bits_known": false,
+      "parameter": "1.0, min",
+      "location": {
+        "path": "main.go",
+        "line": 13
+      },
+      "evidence_redacted": "_ = \u0026tls.Config{MinVersion: tls.VersionTLS10, InsecureSkipVerify: true}",
+      "confidence": "high",
+      "severity": "high",
+      "pqc_status": "vulnerable",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "go-ast",
+      "rationale": [
+        "TLS 1.0 is deprecated (RFC 8996). Hybrid PQC key exchange is not available for this version."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "classical",
+        "summary": "Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions.",
+        "rationale": "Deprecated protocol versions are allowed.",
+        "approach": [
+          "Set the minimum protocol to TLS 1.2; enable TLS 1.3.",
+          "Then evaluate hybrid PQC groups (X25519MLKEM768) on TLS 1.3 endpoints."
+        ],
+        "prerequisites": [
+          "Client compatibility inventory (legacy clients that only speak TLS 1.0/1.1)."
+        ],
+        "tests": [
+          "Handshake tests with supported clients.",
+          "Negative test: TLS 1.0/1.1 handshake must fail.",
+          "Rollback test."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner."
+      },
+      "references": [
+        {
+          "title": "RFC 8996 — Deprecating TLS 1.0 and TLS 1.1",
+          "url": "https://www.rfc-editor.org/rfc/rfc8996",
+          "status": "final"
+        },
+        {
+          "title": "NIST SP 800-52 Rev. 2 — Guidelines for TLS Implementations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/52/r2/final",
+          "status": "final"
+        },
+        {
+          "title": "OWASP Transport Layer Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+          "status": "guidance"
+        }
+      ],
+      "policy_violations": [
+        {
+          "policy_id": "default",
+          "constraint": "fail_on_severity",
+          "message": "classical severity high \u003e= high"
+        },
+        {
+          "policy_id": "default",
+          "constraint": "min_tls_version",
+          "message": "allows TLS 1.0; policy minimum is TLS 1.2"
+        }
+      ],
+      "facts": {
+        "family": "tls",
+        "protocol_version": "1.0"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "570a33b95e335570fcd48767",
+      "rule_id": "CL-GO-TLS-002",
+      "rule_title": "TLS certificate verification disabled (Go)",
+      "algorithm": "TLS",
+      "primitive": "protocol",
+      "operation": "certificate_validation",
+      "key_bits_known": false,
+      "location": {
+        "path": "main.go",
+        "line": 13
+      },
+      "evidence_redacted": "_ = \u0026tls.Config{MinVersion: tls.VersionTLS10, InsecureSkipVerify: true}",
+      "confidence": "high",
+      "severity": "high",
+      "pqc_status": "not_applicable",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "go-ast",
+      "rationale": [],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "classical",
+        "summary": "Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions.",
+        "rationale": "Deprecated protocol versions are allowed.",
+        "approach": [
+          "Set the minimum protocol to TLS 1.2; enable TLS 1.3.",
+          "Then evaluate hybrid PQC groups (X25519MLKEM768) on TLS 1.3 endpoints."
+        ],
+        "prerequisites": [
+          "Client compatibility inventory (legacy clients that only speak TLS 1.0/1.1)."
+        ],
+        "tests": [
+          "Handshake tests with supported clients.",
+          "Negative test: TLS 1.0/1.1 handshake must fail.",
+          "Rollback test."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner."
+      },
+      "references": [
+        {
+          "title": "OWASP Transport Layer Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+          "status": "guidance"
+        },
+        {
+          "title": "NIST SP 800-52 Rev. 2 — Guidelines for TLS Implementations",
+          "url": "https://csrc.nist.gov/pubs/sp/800/52/r2/final",
+          "status": "final"
+        }
+      ],
+      "policy_violations": [
+        {
+          "policy_id": "default",
+          "constraint": "fail_on_severity",
+          "message": "classical severity high \u003e= high"
+        },
+        {
+          "policy_id": "default",
+          "constraint": "forbid_cert_validation_bypass",
+          "message": "certificate/hostname verification bypass"
+        }
+      ],
+      "facts": {
+        "family": "tls"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "78e5cc56f6c8f0a712ac062e",
+      "rule_id": "CL-JAVA-CIPHER-001",
+      "rule_title": "Cipher transformation (Java)",
+      "algorithm": "3DES",
+      "primitive": "block-cipher",
+      "operation": "encryption",
+      "key_bits": 168,
+      "key_bits_known": true,
+      "parameter": "CBC",
+      "location": {
+        "path": "src/main/java/com/example/Crypto.java",
+        "line": 8
+      },
+      "evidence_redacted": "Cipher legacy() throws Exception { return Cipher.getInstance(\"DESede/CBC/PKCS5Padding\"); }",
+      "confidence": "medium",
+      "severity": "high",
+      "pqc_status": "not_applicable",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "lexical",
+      "rationale": [
+        "Triple-DES (TDEA) has a 64-bit block (Sweet32) and is disallowed for encryption after 2023 under NIST SP 800-131A Rev. 2."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "classical",
+        "summary": "Replace 3DES-168-CBC with an AEAD design (AES-256-GCM or ChaCha20-Poly1305).",
+        "rationale": "Legacy cipher with inadequate key/block size; classical remediation is required regardless of PQC. Symmetric AEAD with 256-bit keys is also the recommended post-quantum posture for bulk encryption.",
+        "approach": [
+          "Design: AEAD with unique nonces per key (random 96-bit for GCM with key rotation, or XChaCha20-Poly1305 for random nonces).",
+          "Plan data re-encryption or dual-read (decrypt legacy, write new) for stored ciphertext.",
+          "Manage keys in a KMS/HSM; do not derive keys from passwords without a password KDF."
+        ],
+        "prerequisites": [
+          "Inventory of stored ciphertext and its consumers.",
+          "Key management design for the new keys."
+        ],
+        "tests": [
+          "Known-answer tests for the new AEAD.",
+          "Tamper test: modified ciphertext/tag must be rejected.",
+          "Migration test for legacy data (decrypt-old/encrypt-new).",
+          "Rollback test."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner."
+      },
+      "references": [
+        {
+          "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+          "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+          "status": "final"
+        },
+        {
+          "title": "NIST SP 800-38A — Recommendation for Block Cipher Modes of Operation",
+          "url": "https://csrc.nist.gov/pubs/sp/800/38/a/final",
+          "status": "final"
+        },
+        {
+          "title": "OWASP Cryptographic Storage Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html",
+          "status": "guidance"
+        }
+      ],
+      "policy_violations": [
+        {
+          "policy_id": "default",
+          "constraint": "fail_on_severity",
+          "message": "classical severity high \u003e= high"
+        },
+        {
+          "policy_id": "default",
+          "constraint": "forbidden_algorithms",
+          "message": "3DES is forbidden by policy"
+        }
+      ],
+      "facts": {
+        "family": "3des",
+        "mode": "CBC"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "82c6dc75bdaf5e9656a95fff",
+      "rule_id": "CL-JAVA-CIPHER-001",
+      "rule_title": "Cipher transformation (Java)",
+      "algorithm": "AES",
+      "primitive": "ae",
+      "operation": "encryption",
+      "key_bits_known": false,
+      "parameter": "GCM",
+      "location": {
+        "path": "src/main/java/com/example/Crypto.java",
+        "line": 9
+      },
+      "evidence_redacted": "Cipher modern() throws Exception { return Cipher.getInstance(\"AES/GCM/NoPadding\"); }",
+      "confidence": "medium",
+      "severity": "info",
+      "pqc_status": "resistant_candidate",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "lexical",
+      "rationale": [
+        "AES is a symmetric cipher; Grover's algorithm does not break it at standard key sizes (resistant candidate, assuming adequate key size).",
+        "GCM is an AEAD mode (inventory). Ensure nonces are unique per key."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "references": [
+        {
+          "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+          "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+          "status": "final"
+        },
+        {
+          "title": "NIST SP 800-38A — Recommendation for Block Cipher Modes of Operation",
+          "url": "https://csrc.nist.gov/pubs/sp/800/38/a/final",
+          "status": "final"
+        },
+        {
+          "title": "OWASP Cryptographic Storage Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html",
+          "status": "guidance"
+        }
+      ],
+      "policy_violations": [],
+      "facts": {
+        "family": "aes",
+        "mode": "GCM"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "57948509285b9fd176a8c92f",
+      "rule_id": "CL-JAVA-MD-001",
+      "rule_title": "MessageDigest algorithm (Java)",
+      "algorithm": "SHA-256",
+      "primitive": "hash",
+      "operation": "hash",
+      "key_bits_known": false,
+      "location": {
+        "path": "src/main/java/com/example/Crypto.java",
+        "line": 10
+      },
+      "evidence_redacted": "byte[] label() throws Exception { return MessageDigest.getInstance(\"SHA-256\").digest(\"\u003cscript\u003ealert(1)\u003c/script\u003e\".getBytes()); }",
+      "confidence": "medium",
+      "severity": "info",
+      "pqc_status": "resistant_candidate",
+      "scope": "production",
+      "usage": "unknown",
+      "detection_method": "lexical",
+      "rationale": [
+        "SHA-256 is an approved hash function (inventory)."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "references": [
+        {
+          "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+          "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+          "status": "final"
+        }
+      ],
+      "policy_violations": [],
+      "facts": {
+        "family": "sha2"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "c0d8167b9ca398e207847789",
+      "rule_id": "CL-PY-HASH-001",
+      "rule_title": "Hash function (Python)",
+      "algorithm": "MD5",
+      "primitive": "hash",
+      "operation": "hash",
+      "key_bits_known": false,
+      "location": {
+        "path": "tests/test_crypto.py",
+        "line": 5
+      },
+      "evidence_redacted": "assert hashlib.md5(b\"abc\").hexdigest()",
+      "confidence": "medium",
+      "severity": "info",
+      "pqc_status": "not_applicable",
+      "scope": "test",
+      "usage": "unknown",
+      "detection_method": "lexical",
+      "rationale": [
+        "MD5 is cryptographically broken (practical collisions).",
+        "Purpose could not be determined (checksum vs. security); review usage.",
+        "Located in test scope: not treated as production risk (classical severity reduced to info; PQC status kept for inventory)."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "classical",
+        "summary": "Replace MD5 with SHA-256/SHA-384 (or SHA-3) for security uses.",
+        "rationale": "Collision resistance is broken; not acceptable for signatures, integrity or authentication.",
+        "approach": [
+          "Use SHA-256 or stronger; for MACs use HMAC-SHA-256; for signatures use SHA-256+ digests.",
+          "Version stored digests so old and new can coexist during migration."
+        ],
+        "prerequisites": [
+          "Identify persisted digests and external consumers (APIs, partners)."
+        ],
+        "tests": [
+          "Compatibility test for persisted digests.",
+          "Interop test with external consumers."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner."
+      },
+      "references": [
+        {
+          "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+          "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+          "status": "final"
+        },
+        {
+          "title": "OWASP Password Storage Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html",
+          "status": "guidance"
+        }
+      ],
+      "policy_violations": [],
+      "facts": {
+        "family": "md5"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "d245f76771cfccd9a8ae2ffc",
+      "rule_id": "CL-GO-HASH-001",
+      "rule_title": "MD5 hash (Go)",
+      "algorithm": "MD5",
+      "primitive": "hash",
+      "operation": "hash",
+      "key_bits_known": false,
+      "location": {
+        "path": "vendor/lib/md5.go",
+        "line": 5
+      },
+      "evidence_redacted": "func Sum(b []byte) [16]byte { return md5.Sum(b) }",
+      "confidence": "high",
+      "severity": "low",
+      "pqc_status": "not_applicable",
+      "scope": "vendor",
+      "usage": "unknown",
+      "detection_method": "go-ast",
+      "rationale": [
+        "MD5 is cryptographically broken (practical collisions).",
+        "Purpose could not be determined (checksum vs. security); review usage.",
+        "Located in vendored/third-party code: capped at low; remediate by upgrading the dependency."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "classical",
+        "summary": "Replace MD5 with SHA-256/SHA-384 (or SHA-3) for security uses.",
+        "rationale": "Collision resistance is broken; not acceptable for signatures, integrity or authentication.",
+        "approach": [
+          "Use SHA-256 or stronger; for MACs use HMAC-SHA-256; for signatures use SHA-256+ digests.",
+          "Version stored digests so old and new can coexist during migration."
+        ],
+        "prerequisites": [
+          "Identify persisted digests and external consumers (APIs, partners)."
+        ],
+        "tests": [
+          "Compatibility test for persisted digests.",
+          "Interop test with external consumers."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner."
+      },
+      "references": [
+        {
+          "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+          "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+          "status": "final"
+        },
+        {
+          "title": "OWASP Cryptographic Storage Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cryptographic_Storage_Cheat_Sheet.html",
+          "status": "guidance"
+        }
+      ],
+      "policy_violations": [
+        {
+          "policy_id": "default",
+          "constraint": "forbidden_in_security_context",
+          "message": "MD5 is forbidden for security purposes (usage: unknown)"
+        }
+      ],
+      "facts": {
+        "family": "md5"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "d2776a819c96ffbfa87816e3",
+      "rule_id": "CL-JS-TLS-001",
+      "rule_title": "TLS certificate verification disabled (Node.js)",
+      "algorithm": "TLS",
+      "primitive": "protocol",
+      "operation": "certificate_validation",
+      "key_bits_known": false,
+      "location": {
+        "path": "web/agent.js",
+        "line": 3
+      },
+      "evidence_redacted": "const agent = new https.Agent({ rejectUnauthorized: false });",
+      "confidence": "medium",
+      "severity": "high",
+      "pqc_status": "not_applicable",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "lexical",
+      "rationale": [],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "classical",
+        "summary": "Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions.",
+        "rationale": "Deprecated protocol versions are allowed.",
+        "approach": [
+          "Set the minimum protocol to TLS 1.2; enable TLS 1.3.",
+          "Then evaluate hybrid PQC groups (X25519MLKEM768) on TLS 1.3 endpoints."
+        ],
+        "prerequisites": [
+          "Client compatibility inventory (legacy clients that only speak TLS 1.0/1.1)."
+        ],
+        "tests": [
+          "Handshake tests with supported clients.",
+          "Negative test: TLS 1.0/1.1 handshake must fail.",
+          "Rollback test."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner."
+      },
+      "references": [
+        {
+          "title": "OWASP Transport Layer Security Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html",
+          "status": "guidance"
+        }
+      ],
+      "policy_violations": [
+        {
+          "policy_id": "default",
+          "constraint": "fail_on_severity",
+          "message": "classical severity high \u003e= high"
+        },
+        {
+          "policy_id": "default",
+          "constraint": "forbid_cert_validation_bypass",
+          "message": "certificate/hostname verification bypass"
+        }
+      ],
+      "facts": {
+        "family": "tls"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "80c3345903a03beb64691e46",
+      "rule_id": "CL-JS-CIPHER-001",
+      "rule_title": "Symmetric cipher (Node.js)",
+      "algorithm": "AES",
+      "primitive": "block-cipher",
+      "operation": "encryption",
+      "key_bits": 256,
+      "key_bits_known": true,
+      "parameter": "CBC",
+      "location": {
+        "path": "web/agent.js",
+        "line": 4
+      },
+      "evidence_redacted": "const c = crypto.createCipheriv(\"aes-256-cbc\", key, iv);",
+      "confidence": "medium",
+      "severity": "low",
+      "pqc_status": "resistant_candidate",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "lexical",
+      "rationale": [
+        "AES is a symmetric cipher; Grover's algorithm does not break it at standard key sizes (resistant candidate, assuming adequate key size).",
+        "CBC mode provides confidentiality only. Integrity/authentication context could not be determined; without a MAC (encrypt-then-MAC) it is malleable and may enable padding-oracle attacks. Not asserted as a vulnerability.",
+        "A MAC/HMAC is used in the same file; integrity protection is likely (not verified)."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "recommendation": {
+        "track": "classical",
+        "summary": "Verify encrypt-then-MAC construction; consider AEAD for new code.",
+        "rationale": "CBC with a MAC in the same file; integrity is likely provided but not verified by the scanner.",
+        "approach": [
+          "Confirm MAC covers IV and ciphertext and is verified in constant time before decryption."
+        ],
+        "prerequisites": null,
+        "tests": [
+          "Tamper test: modified IV/ciphertext must be rejected before decryption."
+        ],
+        "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner."
+      },
+      "references": [
+        {
+          "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+          "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+          "status": "final"
+        },
+        {
+          "title": "NIST SP 800-38A — Recommendation for Block Cipher Modes of Operation",
+          "url": "https://csrc.nist.gov/pubs/sp/800/38/a/final",
+          "status": "final"
+        }
+      ],
+      "policy_violations": [],
+      "facts": {
+        "family": "aes",
+        "mode": "CBC"
+      }
+    },
+    {
+      "id": "",
+      "fingerprint": "022ca47a5a0e9dc19ff4fa2b",
+      "rule_id": "CL-JS-HMAC-001",
+      "rule_title": "HMAC (Node.js)",
+      "algorithm": "HMAC",
+      "primitive": "mac",
+      "operation": "mac",
+      "key_bits_known": false,
+      "parameter": "SHA-256",
+      "location": {
+        "path": "web/agent.js",
+        "line": 5
+      },
+      "evidence_redacted": "const mac = crypto.createHmac(\"sha256\", key);",
+      "confidence": "medium",
+      "severity": "info",
+      "pqc_status": "resistant_candidate",
+      "scope": "production",
+      "usage": "n/a",
+      "detection_method": "lexical",
+      "rationale": [
+        "HMAC-SHA-256 (inventory)."
+      ],
+      "lifecycle_status": "new",
+      "suppressed": false,
+      "first_seen": "2026-12-06T12:00:00Z",
+      "first_seen_kind": "observed",
+      "last_seen": "2026-12-06T12:00:00Z",
+      "references": [
+        {
+          "title": "NIST SP 800-131A Rev. 2 — Transitioning the Use of Cryptographic Algorithms and Key Lengths",
+          "url": "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final",
+          "status": "final"
+        }
+      ],
+      "policy_violations": [],
+      "facts": {
+        "family": "hmac",
+        "hash": "SHA-256"
+      }
+    }
+  ],
+  "historical_findings": [],
+  "history_events": [],
+  "inventory": [
+    {
+      "key": "MD5|hash|hash||",
+      "algorithm": "MD5",
+      "primitive": "hash",
+      "operation": "hash",
+      "key_bits": 0,
+      "key_bits_known": false,
+      "parameter": "",
+      "count": 3,
+      "files": 3,
+      "repositories": {
+        "": 3
+      },
+      "pqc_status": "not_applicable",
+      "worst_severity": "low",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "TLS|protocol|certificate_validation||",
+      "algorithm": "TLS",
+      "primitive": "protocol",
+      "operation": "certificate_validation",
+      "key_bits": 0,
+      "key_bits_known": false,
+      "parameter": "",
+      "count": 3,
+      "files": 3,
+      "repositories": {
+        "": 3
+      },
+      "pqc_status": "not_applicable",
+      "worst_severity": "high",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "3DES|block-cipher|encryption|168|CBC",
+      "algorithm": "3DES",
+      "primitive": "block-cipher",
+      "operation": "encryption",
+      "key_bits": 168,
+      "key_bits_known": true,
+      "parameter": "CBC",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "not_applicable",
+      "worst_severity": "high",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "AES|ae|encryption||GCM",
+      "algorithm": "AES",
+      "primitive": "ae",
+      "operation": "encryption",
+      "key_bits": 0,
+      "key_bits_known": false,
+      "parameter": "GCM",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "resistant_candidate",
+      "worst_severity": "info",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "AES|block-cipher|encryption|256|CBC",
+      "algorithm": "AES",
+      "primitive": "block-cipher",
+      "operation": "encryption",
+      "key_bits": 256,
+      "key_bits_known": true,
+      "parameter": "CBC",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "resistant_candidate",
+      "worst_severity": "low",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "EC|unknown|key_generation|256|P-256",
+      "algorithm": "EC",
+      "primitive": "unknown",
+      "operation": "key_generation",
+      "key_bits": 256,
+      "key_bits_known": true,
+      "parameter": "P-256",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "vulnerable",
+      "worst_severity": "info",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "EC|unknown|key_generation|256|secp256k1",
+      "algorithm": "EC",
+      "primitive": "unknown",
+      "operation": "key_generation",
+      "key_bits": 256,
+      "key_bits_known": true,
+      "parameter": "secp256k1",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "vulnerable",
+      "worst_severity": "info",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "HMAC|mac|mac||SHA-256",
+      "algorithm": "HMAC",
+      "primitive": "mac",
+      "operation": "mac",
+      "key_bits": 0,
+      "key_bits_known": false,
+      "parameter": "SHA-256",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "resistant_candidate",
+      "worst_severity": "info",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "RSA|pke|key_generation|3072|",
+      "algorithm": "RSA",
+      "primitive": "pke",
+      "operation": "key_generation",
+      "key_bits": 3072,
+      "key_bits_known": true,
+      "parameter": "",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "vulnerable",
+      "worst_severity": "info",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "RSA|pke|key_generation||",
+      "algorithm": "RSA",
+      "primitive": "pke",
+      "operation": "key_generation",
+      "key_bits": 0,
+      "key_bits_known": false,
+      "parameter": "",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "vulnerable",
+      "worst_severity": "unknown",
+      "unknown_parameters": 1
+    },
+    {
+      "key": "SHA-1|hash|password_hashing||",
+      "algorithm": "SHA-1",
+      "primitive": "hash",
+      "operation": "password_hashing",
+      "key_bits": 0,
+      "key_bits_known": false,
+      "parameter": "",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "not_applicable",
+      "worst_severity": "high",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "SHA-256|hash|hash||",
+      "algorithm": "SHA-256",
+      "primitive": "hash",
+      "operation": "hash",
+      "key_bits": 0,
+      "key_bits_known": false,
+      "parameter": "",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "resistant_candidate",
+      "worst_severity": "info",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "TLS|protocol|protocol||",
+      "algorithm": "TLS",
+      "primitive": "protocol",
+      "operation": "protocol",
+      "key_bits": 0,
+      "key_bits_known": false,
+      "parameter": "",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "unknown",
+      "worst_severity": "info",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "TLS|protocol|protocol||1.0",
+      "algorithm": "TLS",
+      "primitive": "protocol",
+      "operation": "protocol",
+      "key_bits": 0,
+      "key_bits_known": false,
+      "parameter": "1.0",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "vulnerable",
+      "worst_severity": "high",
+      "unknown_parameters": 0
+    },
+    {
+      "key": "TLS|protocol|protocol||1.1",
+      "algorithm": "TLS",
+      "primitive": "protocol",
+      "operation": "protocol",
+      "key_bits": 0,
+      "key_bits_known": false,
+      "parameter": "1.1",
+      "count": 1,
+      "files": 1,
+      "repositories": {
+        "": 1
+      },
+      "pqc_status": "vulnerable",
+      "worst_severity": "high",
+      "unknown_parameters": 0
+    }
+  ],
+  "migration_backlog": [
+    {
+      "group_key": "|classical|certificate_validation|TLS",
+      "repo_id": "",
+      "track": "classical",
+      "operation": "certificate_validation",
+      "algorithm": "TLS",
+      "active_findings": 3,
+      "worst_severity": "high",
+      "pqc_status": "not_applicable",
+      "summary": "Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions.",
+      "approach": [
+        "Set the minimum protocol to TLS 1.2; enable TLS 1.3.",
+        "Then evaluate hybrid PQC groups (X25519MLKEM768) on TLS 1.3 endpoints."
+      ],
+      "prerequisites": [
+        "Client compatibility inventory (legacy clients that only speak TLS 1.0/1.1)."
+      ],
+      "tests": [
+        "Handshake tests with supported clients.",
+        "Negative test: TLS 1.0/1.1 handshake must fail.",
+        "Rollback test."
+      ],
+      "caveats": null,
+      "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+      "sample_locations": [
+        "config.yaml:4",
+        "main.go:13",
+        "web/agent.js:3"
+      ],
+      "finding_ids": null
+    },
+    {
+      "group_key": "|classical|encryption|3DES",
+      "repo_id": "",
+      "track": "classical",
+      "operation": "encryption",
+      "algorithm": "3DES",
+      "active_findings": 1,
+      "worst_severity": "high",
+      "pqc_status": "not_applicable",
+      "summary": "Replace 3DES-168-CBC with an AEAD design (AES-256-GCM or ChaCha20-Poly1305).",
+      "approach": [
+        "Design: AEAD with unique nonces per key (random 96-bit for GCM with key rotation, or XChaCha20-Poly1305 for random nonces).",
+        "Plan data re-encryption or dual-read (decrypt legacy, write new) for stored ciphertext.",
+        "Manage keys in a KMS/HSM; do not derive keys from passwords without a password KDF."
+      ],
+      "prerequisites": [
+        "Inventory of stored ciphertext and its consumers.",
+        "Key management design for the new keys."
+      ],
+      "tests": [
+        "Known-answer tests for the new AEAD.",
+        "Tamper test: modified ciphertext/tag must be rejected.",
+        "Migration test for legacy data (decrypt-old/encrypt-new).",
+        "Rollback test."
+      ],
+      "caveats": null,
+      "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+      "sample_locations": [
+        "src/main/java/com/example/Crypto.java:8"
+      ],
+      "finding_ids": null
+    },
+    {
+      "group_key": "|classical|password_hashing|SHA-1",
+      "repo_id": "",
+      "track": "classical",
+      "operation": "password_hashing",
+      "algorithm": "SHA-1",
+      "active_findings": 1,
+      "worst_severity": "high",
+      "pqc_status": "not_applicable",
+      "summary": "Store passwords with Argon2id (or scrypt/bcrypt/PBKDF2 with OWASP parameters).",
+      "approach": [
+        "Use Argon2id (OWASP minimum: m=19 MiB, t=2, p=1) with a unique salt per password.",
+        "Rehash on next successful login (upgrade-on-login) and track hash versions."
+      ],
+      "prerequisites": [
+        "Hash version field in the credential store."
+      ],
+      "tests": [
+        "Login works for both legacy and upgraded hashes during transition.",
+        "Benchmark hashing latency on production hardware (target sub-second)."
+      ],
+      "caveats": null,
+      "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+      "sample_locations": [
+        "app/crypto.py:9"
+      ],
+      "finding_ids": null
+    },
+    {
+      "group_key": "|classical|protocol|TLS",
+      "repo_id": "",
+      "track": "classical",
+      "operation": "protocol",
+      "algorithm": "TLS",
+      "active_findings": 2,
+      "worst_severity": "high",
+      "pqc_status": "vulnerable",
+      "summary": "Require TLS 1.2+ (prefer TLS 1.3) and remove legacy protocol versions.",
+      "approach": [
+        "Set the minimum protocol to TLS 1.2; enable TLS 1.3.",
+        "Then evaluate hybrid PQC groups (X25519MLKEM768) on TLS 1.3 endpoints."
+      ],
+      "prerequisites": [
+        "Client compatibility inventory (legacy clients that only speak TLS 1.0/1.1)."
+      ],
+      "tests": [
+        "Handshake tests with supported clients.",
+        "Negative test: TLS 1.0/1.1 handshake must fail.",
+        "Rollback test."
+      ],
+      "caveats": null,
+      "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+      "sample_locations": [
+        "k8s/ingress.yaml:6",
+        "main.go:13"
+      ],
+      "finding_ids": null
+    },
+    {
+      "group_key": "|pqc|key_generation|RSA",
+      "repo_id": "",
+      "track": "pqc",
+      "operation": "key_generation",
+      "algorithm": "RSA",
+      "active_findings": 2,
+      "worst_severity": "unknown",
+      "pqc_status": "vulnerable",
+      "summary": "Determine the key's usage (signature vs. key establishment), then plan ML-DSA or ML-KEM migration accordingly.",
+      "approach": [
+        "If used for signatures: evaluate ML-DSA (FIPS 204) / SLH-DSA (FIPS 205).",
+        "If used for key establishment/transport: evaluate ML-KEM (FIPS 203) or a hybrid KEM."
+      ],
+      "prerequisites": [
+        "Confirm library/provider support for the final FIPS 203/204/205 algorithms (not draft-round variants).",
+        "Confirm HSM/KMS/vendor and protocol support; obtain vendor roadmap where support is missing.",
+        "Identify data lifetime / confidentiality horizon (harvest-now-decrypt-later exposure) for prioritisation.",
+        "Introduce crypto-agility (algorithm identifiers, configuration instead of hard-coded algorithms)."
+      ],
+      "tests": [
+        "Interoperability test against every peer/client/library version in scope (including HSM/KMS and TLS terminators).",
+        "Key, ciphertext and signature size impact on storage, protocol messages, MTU/fragmentation and certificates.",
+        "Latency and throughput benchmark (p50/p99) under production-like load; CPU and memory profiling.",
+        "TLS handshake size and connection-setup time where TLS is affected.",
+        "Rollback test: confirm the previous configuration can be restored without data loss or lock-out."
+      ],
+      "caveats": [
+        "Do not commit to a migration date before vendor/HSM/library/protocol support and interoperability are verified.",
+        "ML-KEM is for key establishment and ML-DSA/SLH-DSA are for signatures — they are not interchangeable."
+      ],
+      "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+      "sample_locations": [
+        "app/crypto.py:19",
+        "main.go:12"
+      ],
+      "finding_ids": null
+    },
+    {
+      "group_key": "|classical|encryption|AES",
+      "repo_id": "",
+      "track": "classical",
+      "operation": "encryption",
+      "algorithm": "AES",
+      "active_findings": 1,
+      "worst_severity": "low",
+      "pqc_status": "resistant_candidate",
+      "summary": "Verify encrypt-then-MAC construction; consider AEAD for new code.",
+      "approach": [
+        "Confirm MAC covers IV and ciphertext and is verified in constant time before decryption."
+      ],
+      "prerequisites": null,
+      "tests": [
+        "Tamper test: modified IV/ciphertext must be rejected before decryption."
+      ],
+      "caveats": null,
+      "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+      "sample_locations": [
+        "web/agent.js:4"
+      ],
+      "finding_ids": null
+    },
+    {
+      "group_key": "|classical|hash|MD5",
+      "repo_id": "",
+      "track": "classical",
+      "operation": "hash",
+      "algorithm": "MD5",
+      "active_findings": 2,
+      "worst_severity": "low",
+      "pqc_status": "not_applicable",
+      "summary": "Acceptable as a non-security checksum; prefer SHA-256 where cheap.",
+      "approach": [
+        "Confirm the value is not used for integrity, authentication, signatures or deduplication of untrusted input.",
+        "Optionally move to SHA-256 / BLAKE2 for uniformity."
+      ],
+      "prerequisites": null,
+      "tests": [
+        "Regression test for cache keys/ETags after the change."
+      ],
+      "caveats": null,
+      "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+      "sample_locations": [
+        "app/crypto.py:13",
+        "vendor/lib/md5.go:5"
+      ],
+      "finding_ids": null
+    },
+    {
+      "group_key": "|pqc|key_generation|EC",
+      "repo_id": "",
+      "track": "pqc",
+      "operation": "key_generation",
+      "algorithm": "EC",
+      "active_findings": 2,
+      "worst_severity": "info",
+      "pqc_status": "vulnerable",
+      "summary": "Determine the key's usage (signature vs. key establishment), then plan ML-DSA or ML-KEM migration accordingly.",
+      "approach": [
+        "If used for signatures: evaluate ML-DSA (FIPS 204) / SLH-DSA (FIPS 205).",
+        "If used for key establishment/transport: evaluate ML-KEM (FIPS 203) or a hybrid KEM."
+      ],
+      "prerequisites": [
+        "Confirm library/provider support for the final FIPS 203/204/205 algorithms (not draft-round variants).",
+        "Confirm HSM/KMS/vendor and protocol support; obtain vendor roadmap where support is missing.",
+        "Identify data lifetime / confidentiality horizon (harvest-now-decrypt-later exposure) for prioritisation.",
+        "Introduce crypto-agility (algorithm identifiers, configuration instead of hard-coded algorithms)."
+      ],
+      "tests": [
+        "Interoperability test against every peer/client/library version in scope (including HSM/KMS and TLS terminators).",
+        "Key, ciphertext and signature size impact on storage, protocol messages, MTU/fragmentation and certificates.",
+        "Latency and throughput benchmark (p50/p99) under production-like load; CPU and memory profiling.",
+        "TLS handshake size and connection-setup time where TLS is affected.",
+        "Rollback test: confirm the previous configuration can be restored without data loss or lock-out."
+      ],
+      "caveats": [
+        "Do not commit to a migration date before vendor/HSM/library/protocol support and interoperability are verified.",
+        "ML-KEM is for key establishment and ML-DSA/SLH-DSA are for signatures — they are not interchangeable."
+      ],
+      "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+      "sample_locations": [
+        "app/crypto.py:17",
+        "app/crypto.py:18"
+      ],
+      "finding_ids": null
+    },
+    {
+      "group_key": "|pqc|protocol|TLS",
+      "repo_id": "",
+      "track": "pqc",
+      "operation": "protocol",
+      "algorithm": "TLS",
+      "active_findings": 1,
+      "worst_severity": "info",
+      "pqc_status": "unknown",
+      "summary": "Plan hybrid PQC key exchange on TLS 1.3 endpoints.",
+      "approach": [
+        "Enable TLS 1.3 everywhere possible.",
+        "Enable X25519MLKEM768 where the TLS stack, load balancers and clients support it.",
+        "Track PQC certificate (ML-DSA) availability in your PKI separately."
+      ],
+      "prerequisites": [
+        "Confirm library/provider support for the final FIPS 203/204/205 algorithms (not draft-round variants).",
+        "Confirm HSM/KMS/vendor and protocol support; obtain vendor roadmap where support is missing.",
+        "Identify data lifetime / confidentiality horizon (harvest-now-decrypt-later exposure) for prioritisation.",
+        "Introduce crypto-agility (algorithm identifiers, configuration instead of hard-coded algorithms)."
+      ],
+      "tests": [
+        "Interoperability test against every peer/client/library version in scope (including HSM/KMS and TLS terminators).",
+        "Key, ciphertext and signature size impact on storage, protocol messages, MTU/fragmentation and certificates.",
+        "Latency and throughput benchmark (p50/p99) under production-like load; CPU and memory profiling.",
+        "TLS handshake size and connection-setup time where TLS is affected.",
+        "Rollback test: confirm the previous configuration can be restored without data loss or lock-out."
+      ],
+      "caveats": [
+        "Middleboxes may mishandle larger ClientHello messages; test through the full network path."
+      ],
+      "impact": "unknown — production impact (traffic, data sensitivity, dependants) cannot be derived from a repository scan; assess with the system owner.",
+      "sample_locations": [
+        "k8s/ingress.yaml:9"
+      ],
+      "finding_ids": null
+    }
+  ],
+  "methodology": [
+    "Detection layers: Go AST (go/parser with import-alias resolution, high confidence); structural YAML (Kubernetes, cert-manager, OpenShift, Ansible) and X.509/PEM parsing (high); language-aware lexical rules on comment-stripped source for Java/Kotlin, Python, JavaScript/TypeScript and configuration files (medium); bare regex fallback for other languages (low, severity capped at medium).",
+    "Three independent axes: classical security severity, post-quantum status and detection confidence. PQC exposure does not raise classical severity, and a PQC algorithm in one place does not make the application quantum-safe.",
+    "Context: file scope (production/test/docs/example/vendor), hash purpose (security vs checksum vs password) from surrounding code, CBC/CTR integrity context (MAC presence), and statically resolved parameters. Unresolvable parameters are reported as unknown.",
+    "Repository code is never executed, compiled or imported; Git objects are read with plumbing commands without checkout, hooks, filters or LFS smudge.",
+    "Evidence is a single redacted line; private keys, tokens and credentials are masked before persistence and again on export."
+  ],
+  "limitations": [
+    "Static analysis cannot see runtime configuration, environment variables, secrets stores, HSM/KMS policies or negotiated TLS parameters.",
+    "Helm templates are not rendered; archives (zip/jar/tar) are not extracted; password-protected keystores and encrypted keys are not opened.",
+    "Production impact (traffic, data sensitivity, consumers) cannot be derived from a repository and is reported as unknown.",
+    "History scans follow the first-parent chain only; changes on merged branches are attributed to the merge commit."
+  ]
+}

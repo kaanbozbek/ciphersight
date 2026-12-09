@@ -1,0 +1,338 @@
+# PHP and Ruby rules.
+rules:
+  - id: CL-PHP-HASH-001
+    title: Hash function (PHP)
+    description: md5()/sha1() builtins and hash()/hash_file() with algorithm names.
+    category: hash
+    languages: [php]
+    matcher:
+      type: regex
+      patterns:
+        - '(?:^|[^\w$>:])(?P<alg>md5|sha1)(?:_file)?\s*\('
+        - '\bhash(?:_file)?\s*\(\s*[''"](?P<alg>md5|sha1|sha256|sha384|sha512|sha3-256|sha3-512)[''"]'
+    algorithm: "${alg}"
+    operation: hash
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use password_hash() for passwords and hash('sha256', ...) for integrity.
+    references: [owasp-password-storage, nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: login.php
+          content: |
+            <?php $stored = md5($password);
+          expect_algorithm: MD5
+          expect_severity: high
+      negative:
+        - file: x.php
+          content: |
+            <?php $user->md5Checker(); // md5($x) in comment
+
+  - id: CL-PHP-HMAC-001
+    title: HMAC (PHP)
+    description: hash_hmac with algorithm name.
+    category: mac
+    languages: [php]
+    matcher:
+      type: regex
+      patterns: ['\bhash_hmac\s*\(\s*[''"](?P<hash>[\w-]+)[''"]']
+    algorithm: "HMAC-${hash}"
+    operation: mac
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use HMAC-SHA-256 or stronger.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: m.php
+          content: |
+            <?php $mac = hash_hmac('md5', $body, $key);
+          expect_severity: medium
+      negative:
+        - file: m.php
+          content: |
+            <?php $mac = compute_mac($body);
+
+  - id: CL-PHP-CIPHER-001
+    title: Symmetric cipher (PHP)
+    description: openssl_encrypt/decrypt cipher names and legacy mcrypt.
+    category: symmetric
+    languages: [php]
+    matcher:
+      type: regex
+      patterns:
+        - '\bopenssl_(?:encrypt|decrypt)\s*\(\s*[^,]+,\s*[''"](?P<alg>[\w-]+)[''"]'
+        - '\bmcrypt_(?:encrypt|decrypt|module_open)\s*\(\s*MCRYPT_(?P<alg>\w+)'
+    algorithm: "${alg}"
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use aes-256-gcm (openssl_encrypt with tag) or sodium_crypto_aead_*.
+    references: [nist-sp-800-131a-r2, owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: e.php
+          content: |
+            <?php $ct = openssl_encrypt($data, 'des-ede3-cbc', $key, 0, $iv);
+          expect_algorithm: 3DES
+          expect_severity: high
+        - file: m.php
+          content: |
+            <?php $ct = mcrypt_encrypt(MCRYPT_RIJNDAEL_128, $k, $d, MCRYPT_MODE_ECB);
+          expect_algorithm: AES
+      negative:
+        - file: e.php
+          content: |
+            <?php $ct = encrypt_payload($data);
+
+  - id: CL-PHP-KEY-001
+    title: Key generation (PHP)
+    description: openssl_pkey_new key size and curve.
+    category: asymmetric
+    languages: [php]
+    matcher:
+      type: regex
+      patterns:
+        - '[''"]private_key_bits[''"]\s*=>\s*(?P<bits>\d+)'
+        - '[''"]curve_name[''"]\s*=>\s*[''"](?P<curve>[\w-]+)[''"]'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    defaults:
+      alg: RSA
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use >= 3072-bit RSA or P-256+/X25519; plan PQC migration.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: k.php
+          content: |
+            <?php $k = openssl_pkey_new(['private_key_bits' => 1024, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+          expect_severity: high
+      negative:
+        - file: k.php
+          content: |
+            <?php $k = openssl_pkey_get_private($pem);
+
+  - id: CL-PHP-PWD-001
+    title: password_hash (PHP)
+    description: password_hash algorithm (PASSWORD_DEFAULT is bcrypt in current PHP).
+    category: password
+    languages: [php]
+    matcher:
+      type: regex
+      patterns:
+        - '\bpassword_hash\s*\([^;]*?PASSWORD_(?P<alg>BCRYPT|ARGON2ID|ARGON2I)\b'
+        - '\bpassword_hash\s*\([^;]*?PASSWORD_DEFAULT\b'
+    algorithm: "${alg}"
+    defaults:
+      alg: bcrypt
+    operation: password_hashing
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Prefer PASSWORD_ARGON2ID with OWASP parameters.
+    references: [owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: p.php
+          content: |
+            <?php $h = password_hash($pw, PASSWORD_ARGON2ID);
+          expect_algorithm: Argon2id
+      negative:
+        - file: p.php
+          content: |
+            <?php $ok = password_verify($pw, $h);
+
+  - id: CL-PHP-VERIFY-001
+    title: TLS verification disabled (PHP)
+    description: stream contexts or Guzzle options that disable peer verification.
+    category: protocol
+    languages: [php]
+    matcher:
+      type: regex
+      patterns:
+        - '[''"]verify_peer(?:_name)?[''"]\s*=>\s*false'
+        - '[''"]verify[''"]\s*=>\s*false'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Keep verification enabled; set the CA bundle path.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: c.php
+          content: |
+            <?php $client = new Client(['verify' => false]);
+      negative:
+        - file: c.php
+          content: |
+            <?php $client = new Client(['verify' => '/etc/ssl/ca.pem']);
+
+  - id: CL-RB-HASH-001
+    title: Hash function (Ruby)
+    description: Digest::MD5/SHA1/SHA256 and OpenSSL::Digest.
+    category: hash
+    languages: [ruby]
+    matcher:
+      type: regex
+      patterns:
+        - '\bDigest::(?P<alg>MD5|SHA1|SHA256|SHA384|SHA512)\b'
+        - '\bOpenSSL::Digest(?:::|\.new\s*\(\s*[''"])(?P<alg>MD5|SHA1|SHA256|SHA384|SHA512)'
+    algorithm: "${alg}"
+    operation: hash
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use SHA-256+ for integrity and bcrypt/Argon2 for passwords.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: a.rb
+          content: |
+            def store_password(pw) = Digest::SHA1.hexdigest(pw)
+          expect_algorithm: SHA-1
+          expect_severity: high
+      negative:
+        - file: a.rb
+          content: |
+            # Digest::MD5 removed
+            x = compute(1)
+
+  - id: CL-RB-CIPHER-001
+    title: Symmetric cipher (Ruby)
+    description: OpenSSL::Cipher names.
+    category: symmetric
+    languages: [ruby]
+    matcher:
+      type: regex
+      patterns: ['\bOpenSSL::Cipher\.new\s*\(\s*[''"](?P<alg>[\w-]+)[''"]']
+    algorithm: "${alg}"
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use aes-256-gcm.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: c.rb
+          content: |
+            c = OpenSSL::Cipher.new('aes-128-ecb')
+          expect_parameter: ECB
+          expect_severity: high
+      negative:
+        - file: c.rb
+          content: |
+            c = Cipherish.new('x')
+
+  - id: CL-RB-ASYM-001
+    title: Asymmetric keys (Ruby)
+    description: OpenSSL::PKey RSA/EC/Ed25519/X25519 generation.
+    category: asymmetric
+    languages: [ruby]
+    matcher:
+      type: regex
+      patterns:
+        - '\bOpenSSL::PKey::RSA\.(?:new|generate)\s*\(\s*(?P<bits>\d+)'
+        - '\bOpenSSL::PKey::EC\.generate\s*\(\s*[''"](?P<curve>[\w-]+)[''"]'
+        - '\bOpenSSL::PKey\.generate_key\s*\(\s*[''"](?P<alg>ED25519|X25519|ED448|X448)[''"]'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    defaults:
+      alg: RSA
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use >= 3072-bit RSA / modern curves and plan PQC migration.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: k.rb
+          content: |
+            key = OpenSSL::PKey::RSA.new(1024)
+          expect_severity: high
+        - file: e.rb
+          content: |
+            key = OpenSSL::PKey::EC.generate('secp384r1')
+          expect_parameter: P-384
+      negative:
+        - file: k.rb
+          content: |
+            key = OpenSSL::PKey.read(pem)
+
+  - id: CL-RB-TLS-001
+    title: TLS settings (Ruby)
+    description: ssl_version / min_version and VERIFY_NONE.
+    category: protocol
+    languages: [ruby]
+    matcher:
+      type: regex
+      patterns:
+        - '\bssl_version\s*(?:=|:|=>)\s*:?[''"]?(?P<version>SSLv3|TLSv1_1|TLSv1_2|TLSv1)\b'
+        - '\bmin_version\s*=\s*OpenSSL::SSL::(?P<version>SSL3|TLS1_1|TLS1_2|TLS1_3|TLS1)_VERSION'
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Require TLS 1.2+.
+    references: [rfc-8996]
+    version: 1
+    tests:
+      positive:
+        - file: t.rb
+          content: |
+            ctx.min_version = OpenSSL::SSL::TLS1_VERSION
+          expect_severity: high
+      negative:
+        - file: t.rb
+          content: |
+            ctx = OpenSSL::SSL::SSLContext.new
+
+  - id: CL-RB-VERIFY-001
+    title: TLS verification disabled (Ruby)
+    description: VERIFY_NONE in Net::HTTP/OpenSSL contexts.
+    category: protocol
+    languages: [ruby]
+    matcher:
+      type: regex
+      patterns:
+        - '\bverify_mode\s*(?:=|:|=>)\s*OpenSSL::SSL::VERIFY_NONE'
+        - '\bVERIFY_PEER\s*=\s*OpenSSL::SSL::VERIFY_NONE'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Use VERIFY_PEER with a CA bundle.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: h.rb
+          content: |
+            http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+      negative:
+        - file: h.rb
+          content: |
+            http.verify_mode = OpenSSL::SSL::VERIFY_PEER

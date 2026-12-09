@@ -1,0 +1,30 @@
+# EXAMPLE organisational policy (synthetic). Organisational requirements such as "P-384 only" are
+# choices of the organisation, not requirements of NIST standards.
+id: org-pqc-strict
+version: 1
+name: Example org policy — CNSA-style strict (synthetic example)
+description: Example of a stricter organisational policy — RSA >= 3072, P-384 only, TLS 1.2 minimum, ML-KEM-768+ and fail on medium.
+kind: builtin
+scope:
+  repositories: ["*"]
+constraints:
+  fail_on_severity: medium
+  min_rsa_bits: 3072
+  min_tls_version: "1.2"
+  required_ec_curves: [P-384]
+  forbidden_algorithms: [DES, 3DES, RC4, RC2, MD4, MD5, SHA-1]
+  forbid_cert_validation_bypass: true
+  forbid_private_keys: true
+  pqc_vulnerable: report
+  min_mlkem_param_set: "768"
+  ignore_scopes: [test, docs, example]
+  gate_new_only: false
+exceptions:
+  - id: EX-DEMO-001
+    rule_id: CL-PY-HASH-001
+    path_glob: "legacy/**"
+    reason: "Synthetic example: legacy module scheduled for decommissioning; tracked in the migration backlog."
+    expires: "2027-06-30"
+    owner: platform-team
+notes:
+  - Synthetic example for demonstration. Replace with your organisation's approved policy.

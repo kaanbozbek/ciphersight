@@ -1,0 +1,384 @@
+# JavaScript/TypeScript rules (Node.js crypto, WebCrypto, tls, crypto-js, bcrypt/argon2).
+rules:
+  - id: CL-JS-HASH-001
+    title: Hash function (Node.js)
+    description: crypto.createHash with literal algorithm; purpose inferred from context.
+    category: hash
+    languages: [javascript]
+    matcher:
+      type: regex
+      patterns: ['\bcreateHash\s*\(\s*[''"`](?P<alg>[\w-]+)[''"`]']
+    algorithm: "${alg}"
+    operation: hash
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use sha256 or stronger for security purposes.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: sig.ts
+          content: |
+            import { createHash } from "crypto";
+            export const signature = (body: string) => createHash("sha1").update(body).digest("hex");
+          expect_algorithm: SHA-1
+          expect_severity: high
+        - file: etag.js
+          content: |
+            const crypto = require("crypto");
+            const etag = crypto.createHash('md5').update(buf).digest('hex');
+          expect_severity: low
+      negative:
+        - file: a.js
+          content: |
+            // crypto.createHash('md5') — legacy, removed
+            const x = 1;
+
+  - id: CL-JS-HMAC-001
+    title: HMAC (Node.js)
+    description: crypto.createHmac with literal hash.
+    category: mac
+    languages: [javascript]
+    matcher:
+      type: regex
+      patterns: ['\bcreateHmac\s*\(\s*[''"`](?P<hash>[\w-]+)[''"`]']
+    algorithm: "HMAC-${hash}"
+    operation: mac
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use HMAC-SHA-256 or stronger.
+    references: [nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: a.js
+          content: |
+            const mac = crypto.createHmac('sha256', key);
+          expect_algorithm: HMAC
+          expect_severity: info
+      negative:
+        - file: a.js
+          content: |
+            const h = crypto.createHash('sha256');
+
+  - id: CL-JS-CIPHER-001
+    title: Symmetric cipher (Node.js)
+    description: crypto.createCipheriv/createDecipheriv/createCipher with OpenSSL cipher names (des-ede3-cbc, aes-256-gcm, rc4...).
+    category: symmetric
+    languages: [javascript]
+    matcher:
+      type: regex
+      patterns: ['\bcreate(?:De)?[Cc]ipher(?:iv)?\s*\(\s*[''"`](?P<alg>[\w-]+)[''"`]']
+    algorithm: "${alg}"
+    operation: encryption
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use aes-256-gcm or chacha20-poly1305 with unique IVs.
+    references: [nist-sp-800-131a-r2, nist-sp-800-38a]
+    version: 1
+    tests:
+      positive:
+        - file: a.js
+          content: |
+            const c = crypto.createCipheriv('des-ede3-cbc', key, iv);
+          expect_algorithm: 3DES
+          expect_severity: high
+        - file: b.ts
+          content: |
+            const c = createCipheriv("aes-256-gcm", key, iv);
+          expect_algorithm: AES
+          expect_key_bits: 256
+          expect_severity: info
+        - file: c.js
+          content: |
+            const c = crypto.createCipheriv('aes-128-cbc', key, iv);
+          expect_severity: unknown
+      negative:
+        - file: a.js
+          content: |
+            const c = createCipherLike('aes-256-gcm');
+
+  - id: CL-JS-KEYGEN-001
+    title: Asymmetric key generation (Node.js)
+    description: generateKeyPair(Sync) with modulusLength / namedCurve when present.
+    category: asymmetric
+    languages: [javascript]
+    matcher:
+      type: regex
+      patterns:
+        - 'generateKeyPair(?:Sync)?\s*\(\s*[''"`](?P<alg>rsa|rsa-pss|dsa|ec|ed25519|ed448|x25519|x448|dh)[''"`]\s*,\s*\{[^}]{0,300}?(?:modulusLength\s*:\s*(?P<bits>[\w.]+)|namedCurve\s*:\s*[''"`](?P<curve>[\w-]+)[''"`])'
+        - 'generateKeyPair(?:Sync)?\s*\(\s*[''"`](?P<alg>rsa|rsa-pss|dsa|ec|ed25519|ed448|x25519|x448|dh)[''"`]'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: key_generation
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use >= 3072-bit RSA for new keys and plan ML-KEM/ML-DSA by usage.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: a.js
+          content: |
+            const { publicKey } = generateKeyPairSync('rsa', {
+              modulusLength: 1024,
+            });
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: b.ts
+          content: |
+            generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+          expect_parameter: P-256
+      negative:
+        - file: a.js
+          content: |
+            const pair = loadKeyPair();
+
+  - id: CL-JS-WEBCRYPTO-001
+    title: WebCrypto algorithm (browser/Node)
+    description: SubtleCrypto algorithm dictionaries (RSA-OAEP, ECDSA, AES-CBC/GCM, PBKDF2...).
+    category: asymmetric
+    languages: [javascript]
+    matcher:
+      type: regex
+      require_any: ['\bsubtle\b', '\bwebcrypto\b']
+      patterns:
+        - 'name\s*:\s*[''"`](?P<alg>RSA-OAEP|RSASSA-PKCS1-v1_5|RSA-PSS|ECDSA|ECDH|AES-CBC|AES-CTR|AES-GCM|AES-KW|Ed25519|X25519)[''"`](?:[^}]{0,200}?(?:modulusLength\s*:\s*(?P<bits>\d+)|namedCurve\s*:\s*[''"`](?P<curve>[\w-]+)[''"`]))?'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Prefer AES-GCM; plan PQC migration for RSA/EC keys.
+    references: [nist-ir-8547, owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: a.ts
+          content: |
+            const key = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, ["sign"]);
+          expect_algorithm: ECDSA
+          expect_parameter: P-384
+          expect_pqc: vulnerable
+      negative:
+        - file: a.ts
+          content: |
+            const user = { name: "ECDSA" };
+
+  - id: CL-JS-TLS-001
+    title: TLS certificate verification disabled (Node.js)
+    description: rejectUnauthorized false, NODE_TLS_REJECT_UNAUTHORIZED=0 or no-op checkServerIdentity.
+    category: protocol
+    languages: [javascript]
+    matcher:
+      type: regex
+      patterns:
+        - '\brejectUnauthorized\s*:\s*false\b'
+        - 'NODE_TLS_REJECT_UNAUTHORIZED[''"`]?\]?\s*=\s*[''"`]?0'
+        - 'checkServerIdentity\s*:\s*\(\s*\)\s*=>\s*(?:undefined|null)'
+        - '\bstrictSSL\s*:\s*false\b'
+    algorithm: TLS
+    operation: certificate_validation
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Remove the bypass; supply the CA via the `ca` option.
+    references: [owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: a.js
+          content: |
+            const agent = new https.Agent({ rejectUnauthorized: false });
+          expect_severity: high
+      negative:
+        - file: a.js
+          content: |
+            const agent = new https.Agent({ rejectUnauthorized: true });
+
+  - id: CL-JS-TLS-002
+    title: Explicit TLS version (Node.js)
+    description: minVersion/maxVersion/secureProtocol in tls options.
+    category: protocol
+    languages: [javascript]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<field>minVersion|maxVersion)\s*:\s*[''"`](?P<version>TLSv1(?:\.[0-3])?|SSLv3)[''"`]'
+        - '\bsecureProtocol\s*:\s*[''"`](?P<version>SSLv3|TLSv1|TLSv1_1|TLSv1_2)_(?:client_|server_)?method[''"`]'
+    algorithm: "${version}"
+    operation: protocol
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Set minVersion 'TLSv1.2' or higher.
+    references: [rfc-8996, owasp-tls]
+    version: 1
+    tests:
+      positive:
+        - file: a.js
+          content: |
+            tls.createServer({ minVersion: 'TLSv1', cert, key });
+          expect_severity: high
+      negative:
+        - file: a.js
+          content: |
+            tls.createServer({ cert, key });
+
+  - id: CL-JS-PWD-001
+    title: Password hashing / KDF (Node.js)
+    description: bcrypt, argon2, scrypt and PBKDF2 (iterations and digest).
+    category: password
+    languages: [javascript]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>bcrypt)\.(?:hash|hashSync|genSalt|genSaltSync)\s*\('
+        - '\b(?P<alg>argon2)\.hash\s*\('
+        - '\b(?P<alg>scrypt)(?:Sync)?\s*\('
+        - '\bpbkdf2(?:Sync)?\s*\(\s*[^,]+,\s*[^,]+,\s*(?P<iter>[\w.]+)\s*,\s*[\w.]+\s*,\s*[''"`](?P<hash>[\w-]+)[''"`]'
+    algorithm: "${alg}"
+    defaults:
+      alg: PBKDF2
+    hash: "${hash}"
+    iterations: "${iter}"
+    operation: password_hashing
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use Argon2id or PBKDF2-HMAC-SHA256 with >= 600000 iterations.
+    references: [owasp-password-storage]
+    version: 1
+    tests:
+      positive:
+        - file: a.js
+          content: |
+            const dk = crypto.pbkdf2Sync(pw, salt, 1000, 64, 'sha512');
+          expect_algorithm: PBKDF2
+          expect_severity: medium
+        - file: b.js
+          content: |
+            const h = await bcrypt.hash(pw, 12);
+          expect_algorithm: bcrypt
+      negative:
+        - file: a.js
+          content: |
+            const h = crypto.createHash('sha256');
+
+  - id: CL-JS-CRYPTOJS-001
+    title: crypto-js algorithms
+    description: CryptoJS hash and cipher helpers (CryptoJS.AES defaults to CBC mode).
+    category: symmetric
+    languages: [javascript]
+    matcher:
+      type: regex
+      patterns:
+        - '\bCryptoJS\.(?P<alg>MD5|SHA1|SHA256|SHA512|SHA3)\s*\('
+        - '\bCryptoJS\.(?P<alg>DES|TripleDES|RC4|AES|Rabbit)\.(?:encrypt|decrypt)\s*\('
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Prefer WebCrypto AES-GCM; avoid passphrase-based CryptoJS.AES (EVP_BytesToKey/MD5 KDF).
+    references: [owasp-crypto-storage]
+    version: 1
+    tests:
+      positive:
+        - file: a.js
+          content: |
+            const ct = CryptoJS.TripleDES.encrypt(msg, key);
+          expect_algorithm: 3DES
+          expect_severity: high
+      negative:
+        - file: a.js
+          content: |
+            const CryptoJS = require("crypto-js");
+
+  - id: CL-JS-EC-001
+    title: Elliptic-curve libraries (JS)
+    description: elliptic (ec/eddsa), @noble/curves, @noble/ed25519, @noble/secp256k1, tweetnacl, eciesjs/eccrypto.
+    category: asymmetric
+    languages: [javascript]
+    matcher:
+      type: regex
+      patterns:
+        - '\bnew\s+(?:\w+\.)?(?:ec|EC)\s*\(\s*[''"](?P<curve>\w+)[''"]\s*\)'
+        - '\bnew\s+(?:\w+\.)?(?:eddsa|EdDSA)\s*\(\s*[''"](?P<alg>ed25519)[''"]\s*\)'
+        - '(?:require\s*\(\s*|from\s+)[''"]@noble/curves/(?P<alg>secp256k1|p256|p384|p521|ed25519|ed448)(?:\.js)?[''"]'
+        - '(?:require\s*\(\s*|from\s+)[''"]@noble/(?P<alg>ed25519|secp256k1)[''"]'
+        - '(?:require\s*\(\s*|from\s+)[''"](?P<alg>eciesjs|eccrypto)[''"]'
+        - '\b(?P<alg>nacl\.(?:sign|box|secretbox))(?:\.keyPair|\.detached|\.open|\.before)?\s*\('
+    algorithm: "${alg}"
+    curve: "${curve}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Elliptic-curve primitives are quantum-vulnerable; plan ML-DSA / hybrid ML-KEM (e.g. @noble/post-quantum).
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: src/k.js
+          content: |
+            const EC = require('elliptic').ec;
+            const ec = new EC('secp256k1');
+          expect_parameter: secp256k1
+          expect_pqc: vulnerable
+        - file: src/s.ts
+          content: |
+            import { ed25519 } from '@noble/curves/ed25519';
+          expect_algorithm: Ed25519
+        - file: src/n.js
+          content: |
+            const kp = nacl.box.keyPair();
+          expect_algorithm: X25519
+      negative:
+        - file: src/n.js
+          content: |
+            const rand = nacl.randomBytes(24);
+
+  - id: CL-JS-JSRSASIGN-001
+    title: jsrsasign keys and signatures
+    description: KEYUTIL.generateKeypair and KJUR.crypto.Signature algorithm names.
+    category: asymmetric
+    languages: [javascript]
+    matcher:
+      type: regex
+      patterns:
+        - '\bKEYUTIL\.generateKeypair\s*\(\s*[''"](?P<alg>RSA|EC)[''"]\s*,\s*(?:(?P<bits>\d+)|[''"](?P<curve>[\w-]+)[''"])'
+        - '\bKJUR\.crypto\.Signature\s*\(\s*\{\s*[''"]?alg[''"]?\s*:\s*[''"](?P<alg>\w+)[''"]'
+    algorithm: "${alg}"
+    key_bits: "${bits}"
+    curve: "${curve}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Use RSA >= 3072 / P-256+ with SHA-256+; plan PQC migration.
+    references: [nist-sp-800-131a-r2, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: src/j.js
+          content: |
+            const kp = KEYUTIL.generateKeypair("RSA", 1024);
+          expect_key_bits: 1024
+          expect_severity: high
+        - file: src/s.js
+          content: |
+            const sig = new KJUR.crypto.Signature({"alg": "SHA1withRSA"});
+          expect_algorithm: RSA
+      negative:
+        - file: src/j.js
+          content: |
+            const k = KEYUTIL.getKey(pem);

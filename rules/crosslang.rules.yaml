@@ -1,0 +1,404 @@
+# Cross-language rules: JOSE/JWT, OIDs, PKCS#11 mechanisms, JWK curves, libsodium/NaCl, BouncyCastle,
+# national (SM2/GOST) and pairing (BLS12-381/BN254) libraries, and PQC libraries.
+rules:
+  - id: CL-JWT-001
+    title: JOSE / JWT algorithm
+    description: JWS/JWE algorithm identifiers (HS256, RS256, ES256, ES256K, PS256, EdDSA, RSA1_5, ECDH-ES...) in JWT library calls.
+    category: asymmetric
+    languages: [python, javascript, java, go, dotnet, php, ruby, rust]
+    matcher:
+      type: regex
+      require_any: ['(?i)jwt|jose|jws|jwe|jsonwebtoken|nimbus|jjwt']
+      patterns:
+        - '\bSigningMethod(?P<alg>(?:HS|RS|ES|PS)(?:256|384|512)|EdDSA)\b'
+        - '\b(?:SignatureAlgorithm|JWSAlgorithm|JWEAlgorithm|AlgorithmIdentifiers|Jwts\.SIG)\.(?P<alg>(?:HS|RS|ES|PS)(?:256|384|512)|ES256K|EdDSA|Ed25519|RSA1_5|RSA_OAEP(?:_256)?|ECDH_ES\w*)\b'
+        - '(?i)\b(?:alg|algorithm|algorithms|signing_?method)\b[''"]?\s*(?:[:=]|=>)\s*\[?\s*[''"](?P<alg>(?:HS|RS|ES|PS)(?:256|384|512)|ES256K|EdDSA|Ed25519|ML-DSA-\d+|RSA-OAEP(?:-256)?|RSA1_5|ECDH-ES(?:\+A\d+KW)?)[''"]'
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Prefer EdDSA/ES256 over RSA1_5; pin allowed algorithms on verification; track ML-DSA JOSE registrations for PQC migration.
+    references: [rfc-7518, rfc-8725, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: auth/token.py
+          content: |
+            import jwt
+            token = jwt.encode(claims, private_key, algorithm="RS256")
+          expect_algorithm: RSA
+          expect_pqc: vulnerable
+        - file: auth/token.js
+          content: |
+            const jwt = require('jsonwebtoken');
+            jwt.sign(claims, secret, { algorithm: 'HS256' });
+          expect_algorithm: HMAC
+          expect_pqc: resistant_candidate
+        - file: auth/Token.java
+          content: |
+            import com.nimbusds.jose.JWSAlgorithm;
+            JWSHeader h = new JWSHeader(JWSAlgorithm.ES256);
+          expect_algorithm: ECDSA
+      negative:
+        - file: auth/plain.py
+          content: |
+            sort_algorithm = "RS256"
+        - file: auth/token.py
+          content: |
+            import jwt
+            token = jwt.encode(claims, key, algorithm=ALG)
+
+  - id: CL-JWT-002
+    title: JWT signature verification disabled or alg "none"
+    description: Accepting alg "none", disabling signature verification, or parsing without verification.
+    category: asymmetric
+    languages: [python, javascript, java, go, dotnet, php, ruby]
+    matcher:
+      type: regex
+      require_any: ['(?i)jwt|jose|jws|jsonwebtoken|nimbus|jjwt']
+      patterns:
+        - '(?i)\b(?:alg|algorithms?)\b[''"]?\s*(?:[:=]|=>)\s*\[?[^\]\n]*?[''"]none[''"]'
+        - '[''"]verify_signature[''"]\s*:\s*False\b'
+        - '\bjwt\.decode\s*\([^)\n]*verify\s*=\s*False'
+        - '\bUnsafeAllowNoneSignatureType\b'
+        - '\bParseUnverified\s*\('
+        - '\bnew\s+PlainJWT\s*\('
+        - '\bJwts\.parser\(\)[^;\n]*\.unsecured\(\)'
+        - '\bRequireSignedTokens\s*=\s*false'
+        - '\bValidateIssuerSigningKey\s*=\s*false'
+    algorithm: JWT
+    operation: signature
+    severity: high
+    pqc_status: not_applicable
+    confidence: medium
+    remediation: Always verify signatures with an explicit allow-list of algorithms; never accept "none".
+    references: [rfc-8725]
+    version: 1
+    tests:
+      positive:
+        - file: auth/verify.py
+          content: |
+            import jwt
+            claims = jwt.decode(token, options={"verify_signature": False})
+        - file: auth/verify.js
+          content: |
+            const jwt = require('jsonwebtoken');
+            jwt.verify(token, key, { algorithms: ['HS256', 'none'] });
+      negative:
+        - file: auth/verify.py
+          content: |
+            import jwt
+            claims = jwt.decode(token, key, algorithms=["ES256"])
+
+  - id: CL-OID-001
+    title: Algorithm OID literal
+    description: Dotted OIDs of RSA/ECDSA/EdDSA/curve/ML-DSA/ML-KEM/SLH-DSA/SM2/GOST/DSA algorithms in code or config.
+    category: asymmetric
+    languages: [python, javascript, java, go, dotnet, c, rust, php, ruby, json, yaml, xml, properties, config, terraform]
+    matcher:
+      type: regex
+      patterns:
+        - '[''"](?P<alg>1\.2\.840\.113549\.1\.1\.\d{1,2}|1\.2\.840\.10045\.(?:2\.1|3\.1\.[1-7]|4\.3\.[1-4]|4\.1)|1\.3\.132\.0\.(?:10|33|34|35)|1\.3\.101\.11[0-3]|2\.16\.840\.1\.101\.3\.4\.[34]\.\d{1,2}|1\.3\.36\.3\.3\.2\.8\.1\.1\.(?:1|3|5|7|9|11|13)|1\.2\.156\.10197\.1\.(?:301|401|501)|1\.2\.643\.(?:7\.1\.1\.[13]\.[1-3]|2\.2\.19)|1\.2\.840\.10040\.4\.[13])[''"]'
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Map the OID to its algorithm in the inventory and plan migration by usage.
+    references: [nist-ir-8547, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: src/Oids.java
+          content: |
+            ASN1ObjectIdentifier sigAlg = new ASN1ObjectIdentifier("1.2.840.113549.1.1.5");
+          expect_algorithm: RSA
+          expect_severity: high
+        - file: src/curves.py
+          content: |
+            CURVE_OID = "1.2.840.10045.3.1.7"
+          expect_parameter: P-256
+      negative:
+        - file: src/version.py
+          content: |
+            VERSION = "1.2.840"
+            SNMP_OID = "1.3.6.1.2.1.1.1"
+
+  - id: CL-PKCS11-001
+    title: PKCS#11 mechanism
+    description: CKM_* mechanism constants used with HSMs/tokens (RSA, EC, DES3, AES, SHA, ML-KEM/ML-DSA, GOST, SM2...).
+    category: asymmetric
+    languages: [c, java, python, go, dotnet, rust, javascript]
+    matcher:
+      type: regex
+      patterns:
+        - '\b(?P<alg>CKM_(?:RSA|DSA|EC|ECDSA|ECDH|DH|X9_42|DES|DES3|AES|SHA|MD5|SHA1|SHA224|SHA256|SHA384|SHA512|SHA3|ML_KEM|ML_DSA|SLH_DSA|EDDSA|EC_EDWARDS|EC_MONTGOMERY|CHACHA20|GOSTR3410|GOSTR3411|SM2|SM3|SM4|BLOWFISH|RC4|RC2)[A-Z0-9_]*)\b'
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Review HSM mechanisms; check vendor support for CKM_ML_KEM / CKM_ML_DSA (PKCS#11 v3.2).
+    references: [nist-ir-8547, nist-sp-800-131a-r2]
+    version: 1
+    tests:
+      positive:
+        - file: hsm/wrap.c
+          content: |
+            CK_MECHANISM mech = { CKM_DES3_CBC, iv, sizeof(iv) };
+          expect_algorithm: 3DES
+          expect_severity: high
+        - file: hsm/kp.py
+          content: |
+            mech = Mechanism(CKM_EC_KEY_PAIR_GEN)
+          expect_pqc: vulnerable
+      negative:
+        - file: hsm/wrap.c
+          content: |
+            CK_MECHANISM_TYPE t = CKM_VENDOR_DEFINED;
+
+  - id: CL-JWK-001
+    title: JWK key type / curve
+    description: JSON Web Key "crv" values in JWKS documents and code.
+    category: asymmetric
+    languages: [json, javascript, python, java, go, dotnet, yaml]
+    matcher:
+      type: regex
+      patterns:
+        - '[''"]?crv[''"]?\s*:\s*[''"](?P<curve>P-256|P-384|P-521|secp256k1|Ed25519|Ed448|X25519|X448)[''"]'
+    algorithm: "${curve}"
+    curve: "${curve}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Inventory published keys; plan ML-DSA/ML-KEM JWK support once standardised for your stack.
+    references: [rfc-7518, nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: public/jwks.json
+          content: |
+            {"keys": [{"kty": "EC", "crv": "P-384", "x": "AAAA", "y": "AAAA", "kid": "k1"}]}
+          expect_parameter: P-384
+          expect_pqc: vulnerable
+      negative:
+        - file: public/jwks.json
+          content: |
+            {"keys": []}
+
+  - id: CL-SODIUM-001
+    title: libsodium / NaCl primitive
+    description: crypto_sign (Ed25519), crypto_box/kx/scalarmult (X25519), AEAD, secretbox, pwhash (Argon2id), generichash across C, PHP (sodium_*), Python (PyNaCl/pysodium) and JS (libsodium-wrappers).
+    category: asymmetric
+    languages: [c, php, python, javascript, java, dotnet, ruby, rust]
+    matcher:
+      type: regex
+      patterns:
+        - '(?:\b|_)(?P<alg>crypto_(?:sign|box|kx|scalarmult|aead|secretbox|secretstream|pwhash|generichash|hash|auth)\w*)\s*\('
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Curve25519-based signing and key exchange are quantum-vulnerable; plan hybrid ML-KEM / ML-DSA. Symmetric primitives need no PQC change.
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: src/sign.c
+          content: |
+            crypto_sign_keypair(pk, sk);
+          expect_algorithm: Ed25519
+          expect_pqc: vulnerable
+        - file: src/box.php
+          content: |
+            <?php $kp = sodium_crypto_box_keypair();
+          expect_algorithm: X25519
+        - file: src/pw.c
+          content: |
+            crypto_pwhash_str(out, pw, len, OPSLIMIT, MEMLIMIT);
+          expect_algorithm: Argon2id
+      negative:
+        - file: src/x.c
+          content: |
+            int crypto_ready = sodium_init();
+
+  - id: CL-BC-001
+    title: BouncyCastle lightweight API
+    description: BouncyCastle Signer/Digest/Engine/Agreement/KEM classes and named-curve tables (Java and .NET).
+    category: asymmetric
+    languages: [java, dotnet]
+    matcher:
+      type: regex
+      require_any: ['org\.bouncycastle|Org\.BouncyCastle']
+      patterns:
+        - '\b(?:MLKEM|MLDSA|SLHDSA)Parameters\.(?P<alg>\w+)'
+        - '\b(?:ECNamedCurveTable|CustomNamedCurves|SECNamedCurves|TeleTrusTNamedCurves|NISTNamedCurves|GMNamedCurves|ECGOST3410NamedCurves|X962NamedCurves)\.(?:get)?(?:ByName|ParameterSpec)?\s*\(\s*[''"](?P<curve>[\w.-]+)[''"]'
+        - '\bnew\s+(?P<alg>\w+?(?:KeyPairGenerator|KEMGenerator|KEMExtractor|BasicAgreement|Agreement|Signer|Digest|Engine))\s*\('
+    algorithm: "${alg}"
+    curve: "${curve}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Inventory each primitive; BouncyCastle 1.79+ provides ML-KEM/ML-DSA/SLH-DSA for migration.
+    references: [nist-ir-8547, nist-fips-203, nist-fips-204]
+    version: 1
+    tests:
+      positive:
+        - file: src/Sm2.java
+          content: |
+            import org.bouncycastle.crypto.signers.SM2Signer;
+            SM2Signer signer = new SM2Signer();
+          expect_algorithm: SM2
+          expect_pqc: vulnerable
+        - file: src/Curve.java
+          content: |
+            import org.bouncycastle.jce.ECNamedCurveTable;
+            var spec = ECNamedCurveTable.getParameterSpec("brainpoolP384r1");
+          expect_parameter: brainpoolP384r1
+        - file: src/Md.java
+          content: |
+            import org.bouncycastle.crypto.digests.MD5Digest;
+            Digest d = new MD5Digest();
+          expect_algorithm: MD5
+        - file: src/Kem.java
+          content: |
+            import org.bouncycastle.pqc.crypto.mlkem.MLKEMParameters;
+            var p = MLKEMParameters.ml_kem_768;
+          expect_algorithm: ML-KEM
+      negative:
+        - file: src/Plain.java
+          content: |
+            import java.security.MessageDigest;
+            Digest d = new MD5Digest();
+
+  - id: CL-NATL-001
+    title: National / pairing-curve crypto library
+    description: SM2/SM3/SM4 (gmssl, sm-crypto), GOST (pygost, gost-crypto), BLS12-381 and BN254 (py_ecc, blspy, @noble/curves, @chainsafe/bls, mcl).
+    category: asymmetric
+    languages: [python, javascript]
+    matcher:
+      type: regex
+      patterns:
+        - '\bfrom\s+py_ecc\.(?P<alg>(?:optimized_)?(?:bn128|bls12_381)|bls)\b'
+        - '\b(?:from|import)\s+(?P<alg>gmssl|pygost|blspy)\b'
+        - '(?:require\s*\(\s*|from\s+)[''"]@noble/curves/(?P<alg>bls12-381|bn254)(?:\.js)?[''"]'
+        - '(?:require\s*\(\s*|from\s+)[''"](?:@chainsafe/)?(?P<alg>bls|sm-crypto|gost-crypto|mcl-wasm)[''"]'
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Pairing-based and national elliptic-curve schemes are quantum-vulnerable; track national PQC guidance and hash-based alternatives.
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: chain/sig.py
+          content: |
+            from py_ecc.optimized_bls12_381 import G1
+          expect_algorithm: BLS12-381
+          expect_pqc: vulnerable
+        - file: chain/zk.ts
+          content: |
+            import { bn254 } from '@noble/curves/bn254';
+          expect_algorithm: BN254
+        - file: cn/sign.py
+          content: |
+            from gmssl import sm2
+          expect_algorithm: SM2
+      negative:
+        - file: chain/util.py
+          content: |
+            from collections import OrderedDict
+
+  - id: CL-PQC-LIB-001
+    title: Post-quantum library usage (Python / JS)
+    description: liboqs-python (oqs.KeyEncapsulation/Signature), pqcrypto, @noble/post-quantum ML-KEM/ML-DSA/SLH-DSA.
+    category: pqc
+    languages: [python, javascript]
+    matcher:
+      type: regex
+      patterns:
+        - '\boqs\.(?:KeyEncapsulation|Signature)\s*\(\s*[''"](?P<alg>[\w-]+)[''"]'
+        - '\bfrom\s+pqcrypto\.(?:kem|sign)\.(?P<alg>\w+)\s+import\b'
+        - '\b(?P<alg>ml_kem(?:512|768|1024)|ml_dsa(?:44|65|87)|slh_dsa_sha2_\w+|slh_dsa_shake_\w+)\b'
+    algorithm: "${alg}"
+    operation: auto
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Prefer final FIPS 203/204/205 parameter sets; deploy in hybrid mode where interoperability requires it.
+    references: [nist-fips-203, nist-fips-204, nist-fips-205]
+    version: 1
+    tests:
+      positive:
+        - file: pq/kem.py
+          content: |
+            import oqs
+            kem = oqs.KeyEncapsulation("ML-KEM-768")
+          expect_algorithm: ML-KEM
+          expect_pqc: resistant_candidate
+        - file: pq/sig.ts
+          content: |
+            import { ml_dsa65 } from '@noble/post-quantum/ml-dsa';
+          expect_algorithm: ML-DSA
+      negative:
+        - file: pq/kem.py
+          content: |
+            import oqs
+            kems = oqs.get_enabled_kem_mechanisms()
+
+  - id: CL-PAIRING-001
+    title: Pairing-friendly curve identifiers (Java, .NET, Rust, PHP, Ruby)
+    description: BLS12-381 and BN254 (alt_bn128/bn128) identifiers and library imports (jblst, Tuweni mikuli, Teku BLS, Besu altbn128, arkworks, bls12_381 crates). Python, JS, Go and C have dedicated import/call rules.
+    category: asymmetric
+    languages: [java, dotnet, rust, php, ruby]
+    matcher:
+      type: regex
+      patterns:
+        - '\bimport\s+(?:static\s+)?supranational\.(?P<alg>blst)\b'
+        - '\bimport\s+org\.apache\.tuweni\.crypto\.(?P<alg>mikuli)\b'
+        - '\bimport\s+tech\.pegasys\.teku\.(?P<alg>bls)\b'
+        - '\b(?:use|extern\s+crate)\s+(?P<alg>bls12_381|ark_bls12_381|ark_bn254|blst|bn)\b'
+        - '\b(?P<alg>Bls12381|BLS12_381|Bls12_381|bls12_381|AltBn128|altbn128|alt_bn128|ALT_BN128|Bn254|BN254|bn254)\b'
+    algorithm: "${alg}"
+    algorithm_only: true
+    operation: signature
+    severity: auto
+    pqc_status: auto
+    confidence: medium
+    remediation: Pairing-based schemes are quantum-vulnerable and have no standardised PQC drop-in; track hash-based/lattice alternatives for your protocol.
+    references: [nist-ir-8547]
+    version: 1
+    tests:
+      positive:
+        - file: src/Bls.java
+          content: |
+            import supranational.blst.P1;
+          expect_algorithm: BLS12-381
+          expect_pqc: vulnerable
+        - file: src/Pairing.cs
+          content: |
+            var g1 = Bn254.G1.Generator;
+          expect_algorithm: BN254
+          expect_severity: medium
+        - file: src/lib.rs
+          content: |
+            use bls12_381::{G1Affine, G2Affine};
+          expect_algorithm: BLS12-381
+      negative:
+        - file: src/Util.java
+          content: |
+            import java.util.List;
+            int bnCount = 254;

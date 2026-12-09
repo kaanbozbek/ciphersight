@@ -1,0 +1,41 @@
+# Dogfooding: gate pull requests on NEW cryptographic findings (base vs head) using this repository's own build.
+# Existing findings never fail the gate; see docs/examples/github-pr-gate.yml for use in other repositories.
+name: ciphersight-pr-gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write # SARIF upload to code scanning
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # base and head commits must both be available locally
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: build ciphersight (CLI only, no UI needed)
+        run: CGO_ENABLED=0 go build -o /tmp/ciphersight ./cmd/ciphersight
+      - name: diff base..head with policy gate
+        id: gate
+        run: |
+          set +e
+          /tmp/ciphersight diff . --base "origin/${{ github.base_ref }}" --head HEAD \
+            --policy policies/default.yaml --format sarif --output ciphersight.sarif
+          code=$?
+          /tmp/ciphersight diff . --base "origin/${{ github.base_ref }}" --head HEAD --policy policies/default.yaml --quiet >> "$GITHUB_STEP_SUMMARY"
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
+          # 0 = pass, 1 = policy fail (new regressions), 2 = execution error
+          exit $code
+      - name: upload SARIF
+        if: always() && hashFiles('ciphersight.sarif') != ''
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          sarif_file: ciphersight.sarif
+          category: ciphersight

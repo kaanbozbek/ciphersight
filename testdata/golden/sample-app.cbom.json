@@ -1,0 +1,620 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:ae96cfca-b1ef-4a16-a4bf-042313a6cb9d",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-06T12:00:00Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "CipherSight",
+          "version": "golden"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "sample-app"
+    },
+    "properties": [
+      {
+        "name": "ciphersight:rulepack_version",
+        "value": "2026.12.1"
+      },
+      {
+        "name": "ciphersight:scan_mode",
+        "value": "current"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-4c2983940db9a8d5",
+      "name": "SHA-1",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "cryptoFunctions": [
+            "keyderive"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "app/crypto.py",
+            "line": 9,
+            "additionalContext": "CL-PY-HASH-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "high"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "not_applicable"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "password_hashing"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-05e67fe20e30c5a3",
+      "name": "MD5",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "cryptoFunctions": [
+            "digest"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "app/crypto.py",
+            "line": 13,
+            "additionalContext": "CL-PY-HASH-001"
+          },
+          {
+            "location": "tests/test_crypto.py",
+            "line": 5,
+            "additionalContext": "CL-PY-HASH-001"
+          },
+          {
+            "location": "vendor/lib/md5.go",
+            "line": 5,
+            "additionalContext": "CL-GO-HASH-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "low"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "not_applicable"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "hash"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-c96b8d3d70173619",
+      "name": "EC P-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "unknown",
+          "parameterSetIdentifier": "256",
+          "curve": "P-256",
+          "cryptoFunctions": [
+            "keygen"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "app/crypto.py",
+            "line": 17,
+            "additionalContext": "CL-PY-EC-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "info"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "key_generation"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-a83ed53bf512ad26",
+      "name": "EC secp256k1",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "unknown",
+          "parameterSetIdentifier": "256",
+          "curve": "secp256k1",
+          "cryptoFunctions": [
+            "keygen"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "app/crypto.py",
+            "line": 18,
+            "additionalContext": "CL-PY-EC-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "info"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "key_generation"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-25db190ec40785e3",
+      "name": "RSA",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "cryptoFunctions": [
+            "keygen"
+          ],
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "app/crypto.py",
+            "line": 19,
+            "additionalContext": "CL-PY-RSA-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "unknown"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "key_generation"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-03e15d33b1105476",
+      "name": "TLS",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "config.yaml",
+            "line": 4,
+            "additionalContext": "CL-CONF-VERIFY-001"
+          },
+          {
+            "location": "main.go",
+            "line": 13,
+            "additionalContext": "CL-GO-TLS-002"
+          },
+          {
+            "location": "web/agent.js",
+            "line": 3,
+            "additionalContext": "CL-JS-TLS-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "high"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "not_applicable"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "certificate_validation"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-a7a67f7a64ce8e88",
+      "name": "TLS 1.1",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "version": "1.1"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "k8s/ingress.yaml",
+            "line": 6,
+            "additionalContext": "CL-K8S-INGRESS-002"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "high"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "protocol"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-3b32f35ecfcaae07",
+      "name": "TLS",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "k8s/ingress.yaml",
+            "line": 9,
+            "additionalContext": "CL-K8S-INGRESS-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "info"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "unknown"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "protocol"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-827b84c9fe04f1a9",
+      "name": "RSA-3072",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "pke",
+          "parameterSetIdentifier": "3072",
+          "cryptoFunctions": [
+            "keygen"
+          ],
+          "classicalSecurityLevel": 128,
+          "nistQuantumSecurityLevel": 0
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "main.go",
+            "line": 12,
+            "additionalContext": "CL-GO-RSA-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "info"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "key_generation"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-20d6482ae1bbeb77",
+      "name": "TLS 1.0",
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "version": "1.0"
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "main.go",
+            "line": 13,
+            "additionalContext": "CL-GO-TLS-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "high"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "vulnerable"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "protocol"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-71deaab0ac8162e8",
+      "name": "3DES CBC",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "block-cipher",
+          "parameterSetIdentifier": "168",
+          "mode": "cbc",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/main/java/com/example/Crypto.java",
+            "line": 8,
+            "additionalContext": "CL-JAVA-CIPHER-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "high"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "not_applicable"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "encryption"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-919e8c96cab69b1d",
+      "name": "AES GCM",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "ae",
+          "mode": "gcm",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/main/java/com/example/Crypto.java",
+            "line": 9,
+            "additionalContext": "CL-JAVA-CIPHER-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "info"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "resistant_candidate"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "encryption"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-b746c63860aa38e5",
+      "name": "SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "hash",
+          "cryptoFunctions": [
+            "digest"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "src/main/java/com/example/Crypto.java",
+            "line": 10,
+            "additionalContext": "CL-JAVA-MD-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "info"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "resistant_candidate"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "hash"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-6a477db3c47a20c1",
+      "name": "AES-256 CBC",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "block-cipher",
+          "parameterSetIdentifier": "256",
+          "mode": "cbc",
+          "cryptoFunctions": [
+            "encrypt",
+            "decrypt"
+          ],
+          "classicalSecurityLevel": 256
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "web/agent.js",
+            "line": 4,
+            "additionalContext": "CL-JS-CIPHER-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "low"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "resistant_candidate"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "encryption"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto-70eee92e7b2f0bc3",
+      "name": "HMAC SHA-256",
+      "cryptoProperties": {
+        "assetType": "algorithm",
+        "algorithmProperties": {
+          "primitive": "mac",
+          "cryptoFunctions": [
+            "tag"
+          ]
+        }
+      },
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "web/agent.js",
+            "line": 5,
+            "additionalContext": "CL-JS-HMAC-001"
+          }
+        ]
+      },
+      "properties": [
+        {
+          "name": "ciphersight:severity",
+          "value": "info"
+        },
+        {
+          "name": "ciphersight:pqc_status",
+          "value": "resistant_candidate"
+        },
+        {
+          "name": "ciphersight:operation",
+          "value": "mac"
+        }
+      ]
+    }
+  ]
+}
